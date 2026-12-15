@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Acoustic Reasoning v3 — Standalone Audition & Audit Console</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+    --ok: #3fb950;
+    --warn: #d29922;
+    --err: #f85149;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    line-height: 1.5;
+  }
+  h1 { margin: 0 0 8px; font-size: 1.4rem; }
+  p.sub { margin: 0 0 20px; color: var(--muted); font-size: 0.9rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px;
+  }
+  button {
+    width: 100%; padding: 10px 12px; border-radius: 6px;
+    border: 1px solid var(--border); background: #21262d; color: var(--text);
+    font-size: 0.92rem; cursor: pointer; font-weight: 600;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  button:hover { background: #30363d; border-color: var(--accent); }
+  button.primary { background: #1f6feb; border-color: #388bfd; }
+  button.danger { background: #6e2226; border-color: #f85149; }
+  .desc { margin-top: 8px; font-size: 0.8rem; color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+  .row button { width: auto; min-width: 140px; }
+  label.part {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px;
+    background: #0d1117; font-size: 0.85rem; cursor: pointer;
+  }
+  pre {
+    background: #010409; border: 1px solid var(--border); border-radius: 6px;
+    padding: 12px; overflow: auto; font-size: 0.78rem; max-height: 480px;
+  }
+</style>
+</head>
+<body>
+  <h1>Acoustic Reasoning v3 (`v3-acoustic`) — 7題材試聴 & 自動監査</h1>
+  <p class="sub">file:// 直開き対応・外部ライブラリ不使用・Dry物理段 / Mix段分離実装</p>
+
+  <div class="grid">
+    <div class="card">
+      <button onclick="playSfx('armor_ricochet')">1. armor_ricochet（80mm厚装甲跳弾）</button>
+      <div class="desc">Mindlin–Reissner 厚板分散 + 複合制振 η=0.055 + 斜め擦過 &amp; 跳弾</div>
+    </div>
+    <div class="card">
+      <button onclick="playSfx('thin_plate')">2. thin_plate（2mm薄い鉄板衝撃）</button>
+      <div class="desc">Kirchhoff–Love 薄板極限 + η=0.0055 + ダイポール短絡 HPF</div>
+    </div>
+    <div class="card">
+      <button onclick="playSfx('heavy_anvil')">3. heavy_anvil（自由支持アンビル強打）</button>
+      <div class="desc">110mm鋳鋼塊 + 自由支持低損失 η=0.00045 + Faust高精度長余韻</div>
+    </div>
+    <div class="card">
+      <button onclick="playSfx('mech_landing')">4. mech_landing（大型ロボット着地）</button>
+      <div class="desc">62t質量×7.5m/s 因果連動: 地面→脚フレーム→外装→PhISEM砂礫→油圧</div>
+    </div>
+    <div class="card">
+      <button onclick="playSfx('guitar_riff')">5. guitar_riff（歪みエレキギター）</button>
+      <div class="desc">4次Lagrange導波管 + 2x ADAA管球歪み + 4x12キャビネット</div>
+    </div>
+    <div class="card">
+      <button onclick="playSfx('ui_lockon')">6. ui_lockon（現代SFロックオンUI）</button>
+      <div class="desc">Dドリアン調性統一 + 320Hz HPF + ドライHUDバス</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom: 16px;">
+    <div class="row">
+      <button id="bgm-btn" class="primary" onclick="toggleBgm()">7. bgm_hangar: OFF</button>
+      <button class="danger" onclick="stopAllAudio()">全停止 (stopAll)</button>
+      <button onclick="runFullAudit()">audit-harness.js 自動監査を実行</button>
+    </div>
+    <div id="bgm-parts" class="row"></div>
+  </div>
+
+  <div class="card">
+    <strong>監査レポート / Provenance 出力</strong>
+    <pre id="audit-report">「audit-harness.js 自動監査を実行」を押すと Level 1 / Level 2 実測 JSON を出力します。</pre>
+  </div>
+
+  <script src="./engine.js"></script>
+  <script src="../../../skills/acoustic-reasoning-v3/scripts/audit-harness.js"></script>
+  <script>
+    var liveCtx = null;
+    var liveEngine = null;
+    var bgmOn = false;
+
+    function ensureLive() {
+      if (!liveCtx) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        liveCtx = new AC();
+        liveEngine = window.__AC_V2_BENCH__['v3-acoustic'].create(liveCtx, liveCtx.destination);
+        renderPartsUI();
+      }
+      if (liveCtx.state === 'suspended') liveCtx.resume();
+    }
+
+    function renderPartsUI() {
+      var wrap = document.getElementById('bgm-parts');
+      wrap.innerHTML = '';
+      if (!liveEngine) return;
+      liveEngine.getBgmParts().forEach(function (part) {
+        var lbl = document.createElement('label');
+        lbl.className = 'part';
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = part.enabled;
+        cb.onchange = function () {
+          ensureLive();
+          liveEngine.setBgmPartEnabled(part.id, cb.checked);
+        };
+        lbl.appendChild(cb);
+        lbl.appendChild(document.createTextNode(part.label + ' (' + part.id + ')'));
+        wrap.appendChild(lbl);
+      });
+    }
+
+    function playSfx(id) {
+      ensureLive();
+      liveEngine.trigger(id);
+    }
+
+    function toggleBgm() {
+      ensureLive();
+      bgmOn = !bgmOn;
+      liveEngine.setBgm(bgmOn);
+      document.getElementById('bgm-btn').textContent = '7. bgm_hangar: ' + (bgmOn ? 'ON' : 'OFF');
+    }
+
+    function stopAllAudio() {
+      if (liveEngine) liveEngine.stopAll();
+      bgmOn = false;
+      document.getElementById('bgm-btn').textContent = '7. bgm_hangar: OFF';
+    }
+
+    async function renderOfflineSfx(id, sr, durSec) {
+      var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      var ctx = new OAC(2, Math.round(sr * durSec), sr);
+      var eng = window.__AC_V2_BENCH__['v3-acoustic'].create(ctx, ctx.destination);
+      eng.trigger(id);
+      return await ctx.startRendering();
+    }
+
+    async function renderOfflineBgm(sr, durSec) {
+      var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      var ctx = new OAC(2, Math.round(sr * durSec), sr);
+      var eng = window.__AC_V2_BENCH__['v3-acoustic'].create(ctx, ctx.destination);
+      eng.setBgm(true);
+      return await ctx.startRendering();
+    }
+
+    async function renderOfflineStopAllTest(sr) {
+      var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      var ctx = new OAC(2, Math.round(sr * 1.2), sr);
+      var eng = window.__AC_V2_BENCH__['v3-acoustic'].create(ctx, ctx.destination);
+      eng.trigger('heavy_anvil');
+      eng.setBgm(true);
+      ctx.suspend(0.35).then(function () {
+        eng.stopAll();
+        ctx.resume();
+      });
+      var buf = await ctx.startRendering();
+      // Inspect audio strictly after stopAll (+50ms window -> 0.40s .. 1.20s)
+      var startIdx = Math.round(0.40 * sr);
+      var L = buf.getChannelData(0).subarray(startIdx);
+      var R = buf.getChannelData(1).subarray(startIdx);
+      var maxAbs = 0;
+      for (var i = 0; i < L.length; i++) {
+        var a = Math.max(Math.abs(L[i]), Math.abs(R[i]));
+        if (a > maxAbs) maxAbs = a;
+      }
+      var postDb = maxAbs > 1e-12 ? +(20 * Math.log10(maxAbs)).toFixed(2) : -240;
+      return {
+        pass: postDb < -70.0,
+        postStopPeak: +maxAbs.toFixed(8),
+        postStopPeakDb: postDb
+      };
+    }
+
+    async function runFullAudit() {
+      var H = window.AcousticAuditHarness;
+      var report = {
+        timestamp: new Date().toISOString(),
+        level1_mix_48k: {},
+        level1_mix_44k: {},
+        level1_loopSeam_16s: null,
+        level1_stopAllSilence: null,
+        level2_mix_48k: {},
+        level2_dry_physics: {},
+        overallPass: true
+      };
+
+      var sfxSpecs = [
+        { id: 'armor_ricochet', dur: 1.20 },
+        { id: 'thin_plate',     dur: 1.30 },
+        { id: 'heavy_anvil',    dur: 2.85 },
+        { id: 'mech_landing',   dur: 1.70 },
+        { id: 'guitar_riff',    dur: 3.80 },
+        { id: 'ui_lockon',      dur: 0.25 }
+      ];
+
+      // 1. OfflineAudioContext 48kHz & 44.1kHz Mix Audit (Level 1 + Level 2)
+      for (var i = 0; i < sfxSpecs.length; i++) {
+        var sp = sfxSpecs[i];
+        var buf48 = await renderOfflineSfx(sp.id, 48000, sp.dur);
+        var l1_48 = H.auditLevel1(buf48);
+        var l2_48 = H.auditLevel2(buf48);
+        report.level1_mix_48k[sp.id] = l1_48;
+        report.level2_mix_48k[sp.id] = l2_48;
+
+        var buf44 = await renderOfflineSfx(sp.id, 44100, sp.dur);
+        var l1_44 = H.auditLevel1(buf44);
+        report.level1_mix_44k[sp.id] = {
+          pass: l1_44.pass && l1_44.discontinuitySpikes === 0,
+          peakDb: l1_44.peakDb,
+          rmsDb: l1_44.rmsDb,
+          clipped: l1_44.clipped,
+          dcOffset: l1_44.dcOffset,
+          discontinuitySpikes: l1_44.discontinuitySpikes
+        };
+
+        if (!l1_48.pass || l1_48.discontinuitySpikes !== 0 || !l1_44.pass || l1_44.discontinuitySpikes !== 0) {
+          report.overallPass = false;
+        }
+      }
+
+      // 2. BGM 18.0s render across 16.0s loop seam + Level 1 + Level 2 sparsity
+      var bgmBuf48 = await renderOfflineBgm(48000, 18.0);
+      var bgmL1 = H.auditLevel1(bgmBuf48);
+      var bgmL2 = H.auditLevel2({
+        L: bgmBuf48.getChannelData(0).subarray(0, 48000 * 16),
+        R: bgmBuf48.getChannelData(1).subarray(0, 48000 * 16),
+        sampleRate: 48000
+      });
+      var seam = H.auditLoopSeam(bgmBuf48, 16.0);
+      report.level1_mix_48k.bgm_hangar = bgmL1;
+      report.level2_mix_48k.bgm_hangar = bgmL2;
+      report.level1_loopSeam_16s = seam;
+      if (!bgmL1.pass || bgmL1.discontinuitySpikes !== 0 || !seam.pass) {
+        report.overallPass = false;
+      }
+
+      // 3. stopAll() Silence Verification
+      var stopCheck = await renderOfflineStopAllTest(48000);
+      report.level1_stopAllSilence = stopCheck;
+      if (!stopCheck.pass) report.overallPass = false;
+
+      // 4. Level 2 Non-Circular Dry Physical Stage Tests
+      var dummyCtx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 128, 48000);
+      var dryEng = window.__AC_V2_BENCH__['v3-acoustic'].create(dummyCtx, dummyCtx.destination);
+
+      // 4A. Velocity -> Dry RMS monotonic increase (armor_ricochet)
+      var armorVelSamples = [300, 600, 900, 1200].map(function (v) {
+        return { param: v, buf: dryEng.renderDry('armor_ricochet', { impactVelocity: v, seed: 101 }, 48000) };
+      });
+      var armorVelMono = H.checkMonotonicResponse(armorVelSamples, 'rmsDb', 'increasing');
+
+      // 4B. Velocity -> Dry RMS monotonic increase (mech_landing)
+      var mechVelSamples = [3.0, 6.0, 9.0, 12.0].map(function (v) {
+        return { param: v, buf: dryEng.renderDry('mech_landing', { landingVelocity: v, seed: 404 }, 48000) };
+      });
+      var mechVelMono = H.checkMonotonicResponse(mechVelSamples, 'rmsDb', 'increasing');
+
+      // 4C. Velocity -> Dry RMS monotonic increase (heavy_anvil)
+      var anvilVelSamples = [5.0, 10.0, 15.0, 20.0].map(function (v) {
+        return { param: v, buf: dryEng.renderDry('heavy_anvil', { hammerVelocity: v, seed: 303 }, 48000) };
+      });
+      var anvilVelMono = H.checkMonotonicResponse(anvilVelSamples, 'rmsDb', 'increasing');
+
+      // 4D. 3-Way Steel Contrast on Dry Physical Stage:
+      //     80mm composite armor vs 2mm thin steel plate vs 110mm free-supported cast-steel anvil
+      var dryArmor = dryEng.renderDry('armor_ricochet', { seed: 101 }, 48000);
+      var dryThin  = dryEng.renderDry('thin_plate',     { seed: 202 }, 48000);
+      var dryAnvil = dryEng.renderDry('heavy_anvil',    { seed: 303 }, 48000);
+
+      var l2Armor = H.auditLevel2(dryArmor);
+      var l2Thin  = H.auditLevel2(dryThin);
+      var l2Anvil = H.auditLevel2(dryAnvil);
+
+      var steelContrastChecks = {
+        thinCentroidHigherThanArmor: l2Thin.centroidHz > l2Armor.centroidHz * 1.6,
+        thinHighT20LongerThanArmor: l2Thin.bandT20Ms.high_gt2k > l2Armor.bandT20Ms.high_gt2k * 1.5,
+        anvilMidOrHighT20MuchLongerThanArmor:
+          (l2Anvil.bandT20Ms.high_gt2k > l2Armor.bandT20Ms.high_gt2k * 4.0) &&
+          (l2Anvil.bandT20Ms.mid_band > l2Armor.bandT20Ms.mid_band * 3.0),
+        anvilT20LongerThanThinPlate:
+          (l2Anvil.bandT20Ms.high_gt2k > l2Thin.bandT20Ms.high_gt2k * 2.0),
+        armorLowEnergyGreaterThanThin:
+          (l2Armor.bandPct.sub_lt100 + l2Armor.bandPct.low_100_250) > (l2Thin.bandPct.sub_lt100 + l2Thin.bandPct.low_100_250) * 3.0,
+        metrics: {
+          armor_80mm_composite: {
+            centroidHz: l2Armor.centroidHz,
+            lowSubPct: +(l2Armor.bandPct.sub_lt100 + l2Armor.bandPct.low_100_250).toFixed(2),
+            bandT20Ms: l2Armor.bandT20Ms,
+            sharpDbPerMs: l2Armor.sharpDbPerMs
+          },
+          thin_2mm_plate: {
+            centroidHz: l2Thin.centroidHz,
+            lowSubPct: +(l2Thin.bandPct.sub_lt100 + l2Thin.bandPct.low_100_250).toFixed(2),
+            bandT20Ms: l2Thin.bandT20Ms,
+            sharpDbPerMs: l2Thin.sharpDbPerMs
+          },
+          anvil_110mm_free: {
+            centroidHz: l2Anvil.centroidHz,
+            lowSubPct: +(l2Anvil.bandPct.sub_lt100 + l2Anvil.bandPct.low_100_250).toFixed(2),
+            bandT20Ms: l2Anvil.bandT20Ms,
+            sharpDbPerMs: l2Anvil.sharpDbPerMs
+          }
+        }
+      };
+
+      // 4E. BGM Sparsity Target Verification
+      var bgmSparsityPass = (bgmL2.quietSpaceRatioPct >= 35.0 && bgmL2.quietSpaceRatioPct <= 65.0) &&
+                            (bgmL2.onsetsPerSec <= 1.6) &&
+                            (bgmL2.dynamicRange95_15Db >= 10.0);
+
+      report.level2_dry_physics = {
+        armorVelocityMonotonic: armorVelMono,
+        mechVelocityMonotonic: mechVelMono,
+        anvilVelocityMonotonic: anvilVelMono,
+        steel3WayContrast: steelContrastChecks,
+        bgmSparsityCheck: {
+          pass: bgmSparsityPass,
+          quietSpaceRatioPct: bgmL2.quietSpaceRatioPct,
+          onsetsPerSec: bgmL2.onsetsPerSec,
+          dynamicRange95_15Db: bgmL2.dynamicRange95_15Db
+        }
+      };
+
+      if (!armorVelMono.pass || !mechVelMono.pass || !anvilVelMono.pass ||
+          !steelContrastChecks.thinCentroidHigherThanArmor ||
+          !steelContrastChecks.thinHighT20LongerThanArmor ||
+          !steelContrastChecks.anvilMidOrHighT20MuchLongerThanArmor ||
+          !steelContrastChecks.anvilT20LongerThanThinPlate ||
+          !steelContrastChecks.armorLowEnergyGreaterThanThin ||
+          !bgmSparsityPass) {
+        report.overallPass = false;
+      }
+
+      document.getElementById('audit-report').textContent = JSON.stringify(report, null, 2);
+      document.title = 'AUDIT_DONE:' + (report.overallPass ? 'PASS' : 'FAIL');
+      window.__AUDIT_REPORT__ = report;
+    }
+
+    if (location.search.indexOf('audit=1') >= 0) {
+      window.addEventListener('load', function () {
+        runFullAudit().catch(function (err) {
+          document.getElementById('audit-report').textContent = 'AUDIT_ERROR: ' + (err && err.stack ? err.stack : String(err));
+          document.title = 'AUDIT_DONE:ERROR';
+        });
+      });
+    }
+  </script>
+</body>
+</html>

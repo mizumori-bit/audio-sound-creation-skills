@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Web Audio Sound Creation v5 — Standalone Audition &amp; Defect Check</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #f472b6;
+    --ok: #3fb950;
+    --err: #f85149;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", sans-serif;
+    line-height: 1.5;
+  }
+  h1 { margin: 0 0 8px; font-size: 1.4rem; }
+  p.sub { margin: 0 0 20px; color: var(--muted); font-size: 0.9rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px;
+  }
+  button {
+    width: 100%; padding: 10px 12px; border-radius: 6px;
+    border: 1px solid var(--border); background: #21262d; color: var(--text);
+    font-size: 0.92rem; cursor: pointer; font-weight: 600;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  button:hover { background: #30363d; border-color: var(--accent); }
+  button.primary { background: #5b183a; border-color: var(--accent); }
+  button.danger { background: #6e2226; border-color: #f85149; }
+  .desc { margin-top: 8px; font-size: 0.8rem; color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+  .row button { width: auto; min-width: 150px; }
+  label.part {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px;
+    background: #0d1117; font-size: 0.85rem; cursor: pointer;
+  }
+  pre {
+    background: #010409; border: 1px solid var(--border); border-radius: 6px;
+    padding: 12px; overflow: auto; font-size: 0.78rem; max-height: 520px;
+  }
+  a.nav {
+    color: var(--accent); text-decoration: none; font-size: 0.85rem;
+    border: 1px solid var(--border); padding: 6px 10px; border-radius: 6px; background: #21262d;
+  }
+</style>
+</head>
+<body>
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
+    <h1>Web Audio Sound Creation v5 (`v5-webaudio`) — 7題材試聴 &amp; 破損チェック</h1>
+    <a class="nav" href="../index.html">← 5者ブラインド比較 (v1/v2/v3/v4/v5) へ戻る</a>
+  </div>
+  <p class="sub">v1 骨格ベース × 誇張方針 3 モード分岐（A: 誇張・インパクト / B: 実在感・物理連鎖 / C: 空間・引き算）＋ 最小限 C1 安全規律</p>
+
+  <div class="grid">
+    <div class="card">
+      <button onclick="playSfx('armor_ricochet')">1. armor_ricochet（80mm厚装甲跳弾）</button>
+      <div class="desc">[Mode A] 0.35msクラック + ピッチ降下サブ(164→46Hz) + 14鋼板モード + ADAA飽和＆コンプ</div>
+    </div>
+    <div class="card">
+      <button onclick="playSfx('thin_plate')">2. thin_plate（2mm薄い鉄板衝撃）</button>
+      <div class="desc">[Mode A] 265Hz 4次HPF + 0.30msスラップ + 22薄板モード張力ピッチ降下 + リベットチャタリング</div>
+    </div>
+    <div class="card">
+      <button onclick="playSfx('heavy_anvil')">3. heavy_anvil（自由支持アンビル強打）</button>
+      <div class="desc">[Mode B] 110mm鋳鋼塊 + Faust tanh(u/2)高精度長余韻(4.1–4.85s) + 非対称ダブレット</div>
+    </div>
+    <div class="card">
+      <button onclick="playSfx('mech_landing')">4. mech_landing（大型ロボット着地）</button>
+      <div class="desc">[Mode A+因果] 60t地震波(119→29Hz)→脚フレーム→外装→PhISEM砂礫→油圧ダンパー＆弁</div>
+    </div>
+    <div class="card">
+      <button onclick="playSfx('guitar_riff')">5. guitar_riff（歪みエレキギター）</button>
+      <div class="desc">[Mode B] Drop C 4次Lagrange導波管 + 剛性AP + 2xOS 3段ADAA管球＆サグ + 4×12キャビ + ±4.5cダブルトラック</div>
+    </div>
+    <div class="card">
+      <button onclick="playSfx('ui_lockon')">6. ui_lockon（現代SFロックオンUI）</button>
+      <div class="desc">[Mode A] 0.30ms光学スナップ + 触覚サンプ(260→182Hz) + 6.6kHz艶 / ドライHUDバス</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom: 16px;">
+    <div class="row">
+      <button id="bgm-btn" class="primary" onclick="toggleBgm()">7. bgm_hangar: OFF</button>
+      <button class="danger" onclick="stopAllAudio()">全停止 (stopAll)</button>
+      <button onclick="runDefectCheck()">OfflineAudioContext 破損チェックを実行</button>
+    </div>
+    <div id="bgm-parts" class="row"></div>
+  </div>
+
+  <div class="card">
+    <strong>破損チェックレポート（NaN/Inf・クリップ・DC・C0段差・ループ継ぎ目・stopAll消音）</strong>
+    <pre id="audit-report">「OfflineAudioContext 破損チェックを実行」を押すと 48kHz / 44.1kHz 実測 JSON を出力します。</pre>
+  </div>
+
+  <script src="./engine.js"></script>
+  <script src="../../../skills/acoustic-reasoning-v4/scripts/audit-harness.js"></script>
+  <script>
+    var liveCtx = null;
+    var liveEngine = null;
+    var bgmOn = false;
+
+    function ensureLive() {
+      if (!liveCtx) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        liveCtx = new AC();
+        liveEngine = window.__AC_V2_BENCH__['v5-webaudio'].create(liveCtx, liveCtx.destination);
+        renderPartsUI();
+      }
+      if (liveCtx.state === 'suspended') liveCtx.resume();
+    }
+
+    function renderPartsUI() {
+      var wrap = document.getElementById('bgm-parts');
+      wrap.innerHTML = '';
+      if (!liveEngine) return;
+      liveEngine.getBgmParts().forEach(function (part) {
+        var lbl = document.createElement('label');
+        lbl.className = 'part';
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = part.enabled;
+        cb.onchange = function () {
+          ensureLive();
+          liveEngine.setBgmPartEnabled(part.id, cb.checked);
+        };
+        lbl.appendChild(cb);
+        lbl.appendChild(document.createTextNode(part.label + ' (' + part.id + ')'));
+        wrap.appendChild(lbl);
+      });
+    }
+
+    function playSfx(id) {
+      ensureLive();
+      liveEngine.trigger(id);
+    }
+
+    function toggleBgm() {
+      ensureLive();
+      bgmOn = !bgmOn;
+      liveEngine.setBgm(bgmOn);
+      document.getElementById('bgm-btn').textContent = '7. bgm_hangar: ' + (bgmOn ? 'ON' : 'OFF');
+    }
+
+    function stopAllAudio() {
+      if (liveEngine) liveEngine.stopAll();
+      bgmOn = false;
+      document.getElementById('bgm-btn').textContent = '7. bgm_hangar: OFF';
+    }
+
+    async function renderOfflineSfx(id, sr, durSec) {
+      var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      var ctx = new OAC(2, Math.round(sr * durSec), sr);
+      var eng = window.__AC_V2_BENCH__['v5-webaudio'].create(ctx, ctx.destination);
+      eng.trigger(id);
+      return await ctx.startRendering();
+    }
+
+    async function renderOfflineBgm(sr, durSec) {
+      var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      var ctx = new OAC(2, Math.round(sr * durSec), sr);
+      var eng = window.__AC_V2_BENCH__['v5-webaudio'].create(ctx, ctx.destination);
+      eng.setBgm(true);
+      return await ctx.startRendering();
+    }
+
+    async function renderOfflineStopAllTest(sr) {
+      var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      var ctx = new OAC(2, Math.round(sr * 1.2), sr);
+      var eng = window.__AC_V2_BENCH__['v5-webaudio'].create(ctx, ctx.destination);
+      eng.trigger('heavy_anvil');
+      eng.setBgm(true);
+      ctx.suspend(0.35).then(function () {
+        eng.stopAll();
+        ctx.resume();
+      });
+      var buf = await ctx.startRendering();
+      var startIdx = Math.round(0.40 * sr);
+      var L = buf.getChannelData(0).subarray(startIdx);
+      var R = buf.getChannelData(1).subarray(startIdx);
+      var maxAbs = 0;
+      for (var i = 0; i < L.length; i++) {
+        var a = Math.max(Math.abs(L[i]), Math.abs(R[i]));
+        if (a > maxAbs) maxAbs = a;
+      }
+      var postDb = maxAbs > 1e-12 ? +(20 * Math.log10(maxAbs)).toFixed(2) : -240;
+      return {
+        pass: postDb < -70.0,
+        postStopPeak: +maxAbs.toFixed(8),
+        postStopPeakDb: postDb
+      };
+    }
+
+    async function runDefectCheck() {
+      var H = window.AcousticAuditHarness;
+      var report = {
+        timestamp: new Date().toISOString(),
+        defect_gate_pass: true,
+        mix_48k: {},
+        mix_44k: {},
+        loopSeam_24s: null,
+        stopAllSilence: null,
+        diagnostics_48k: {}
+      };
+
+      var sfxSpecs = [
+        { id: 'armor_ricochet', dur: 1.80 },
+        { id: 'thin_plate',     dur: 1.30 },
+        { id: 'heavy_anvil',    dur: 3.90 },
+        { id: 'mech_landing',   dur: 2.30 },
+        { id: 'guitar_riff',    dur: 4.00 },
+        { id: 'ui_lockon',      dur: 0.28 }
+      ];
+
+      function isDefectFree(r) {
+        return r.nanInf === 0 && r.clipped === 0 && r.dcOffset < 0.003 && r.peak > 1e-6;
+      }
+
+      for (var i = 0; i < sfxSpecs.length; i++) {
+        var sp = sfxSpecs[i];
+        var buf48 = await renderOfflineSfx(sp.id, 48000, sp.dur);
+        var l1_48 = H.auditLevel1(buf48);
+        l1_48.defectFree = isDefectFree(l1_48);
+        report.mix_48k[sp.id] = l1_48;
+        report.diagnostics_48k[sp.id] = H.measureDiagnostics(buf48);
+
+        var buf44 = await renderOfflineSfx(sp.id, 44100, sp.dur);
+        var l1_44 = H.auditLevel1(buf44);
+        var ok44 = isDefectFree(l1_44);
+        report.mix_44k[sp.id] = {
+          defectFree: ok44,
+          peakDb: l1_44.peakDb,
+          rmsDb: l1_44.rmsDb,
+          clipped: l1_44.clipped,
+          dcOffset: l1_44.dcOffset
+        };
+
+        if (!l1_48.defectFree || !ok44) {
+          report.defect_gate_pass = false;
+        }
+      }
+
+      // Render 26.0s across the 24.0s seamless loop seam
+      var bgmBuf48 = await renderOfflineBgm(48000, 26.0);
+      var bgmL1 = H.auditLevel1(bgmBuf48);
+      bgmL1.defectFree = isDefectFree(bgmL1);
+      var seam = H.auditLoopSeam(bgmBuf48, 24.0);
+      report.mix_48k.bgm_hangar = bgmL1;
+      report.diagnostics_48k.bgm_hangar = H.measureDiagnostics({
+        L: bgmBuf48.getChannelData(0).subarray(0, 48000 * 24),
+        R: bgmBuf48.getChannelData(1).subarray(0, 48000 * 24),
+        sampleRate: 48000
+      });
+      report.loopSeam_24s = seam;
+      if (!bgmL1.defectFree || !seam.pass) {
+        report.defect_gate_pass = false;
+      }
+
+      var stopCheck = await renderOfflineStopAllTest(48000);
+      report.stopAllSilence = stopCheck;
+      if (!stopCheck.pass) report.defect_gate_pass = false;
+
+      document.getElementById('audit-report').textContent = JSON.stringify(report, null, 2);
+      window.__V5_AUDIT_REPORT__ = report;
+      return report;
+    }
+  </script>
+</body>
+</html>

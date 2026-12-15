@@ -12,16 +12,19 @@
 | **打撃・破壊・金属・木・ガラス・足音** | Farnell (*Designing Sound*), SDT, van den Doel & Pai (Modal Synthesis), Cook (PhISEM) | 1 |
 | **風・雨・水・炎・エンジン・機械音** | Farnell (*Designing Sound*), SDT（流体・摩擦・空力モデル） | 1 |
 | **爆発・遠景SE・屋外／室内の距離感** | ISO 9613-1（空気吸収）, ISO 354 / ASTM C423（吸音率）, Zahorik et al.（距離知覚・DRR） | 4, 5 |
-| **アナログ風シンセ・ベース・リード・歪み** | *Synth Secrets*, Zavalishin (ZDF), Simper (SVF), Välimäki (PolyBLEP), Esqueda (BLAMP), Parker et al. (ADAA) | 2, 7 |
-| **生楽器の再現（弦・管・打楽器・ピアノ）** | Fletcher & Rossing, Jürgen Meyer, UNSW Music Acoustics, Smith (*PASP*), Laakso et al.（分数遅延） | 1, 3, 7 |
+| **アナログ風シンセ・ベース・リード・歪み** | *Synth Secrets*, Zavalishin (ZDF), Simper (SVF), Välimäki (PolyBLEP), Esqueda (BLAMP), Parker et al. (ADAA) | 2, 8 |
+| **生楽器の再現（弦・管・打楽器・ピアノ）** | Fletcher & Rossing, Jürgen Meyer, UNSW Music Acoustics, Smith (*PASP*), Laakso et al.（分数遅延） | 1, 3, 8 |
 | **声・コーラス・クリーチャー・音声風UI音** | Fant, Klatt (1980), Peterson & Barney / Hillenbrand, Rodet (FOF), Sundberg（シンガーズフォルマント） | 3 |
+| **UIサウンド・操作音・通知音・状態伝達** | *The Sonification Handbook*, Gaver (Auditory Icons), Blattner et al. (Earcons) | 7 |
 | **リバーブ・立体定位・ステレオの広がり** | Dattorro (1997), Jot / Schlecht (FDN), Blauert (*Spatial Hearing*), Litovsky et al.（先行音効果） | 4, 5 |
 | **多層SEの融合・乱戦時のBGM/SE分離・聴き疲れ対策** | Bregman (*ASA*), Fastl & Zwicker, ISO 226:2023, Glasberg & Moore (ERB), Plomp & Levelt | 5 |
 | **小型スピーカー（PC／スマホ）での低音感強化** | Terhardt (1974), Larsen & Aarts (*Audio Bandwidth Extension* / 欠如基音) | 5 |
-| **BGM作曲・編曲・グルーヴ・インタラクティブ遷移** | Adler / Rimsky-Korsakov（オーケストレーション）, London (*Hearing in Time*), Phillips (*Game Music*) | 3, 6 |
+| **BGM作曲・編曲・グルーヴ・インタラクティブ遷移** | Adler / Rimsky-Korsakov（オーケストレーション）, London (*Hearing in Time*), Phillips / Sweet | 3, 6, 7 |
+| **ゲーム音響システム・ボイス管理・動的ミキシング（HDR）** | Collins (*Game Sound*), Stevens & Raybould, Wwise HDR / Voice Limiting 概念 | 7 |
 | **音割れ防止・コンプ／リミッター・A/B音量一致** | Giannoulis et al. (2012), DAFX, ITU-R BS.1770 / EBU R128, ISO 532-1〜3 | 5, 6 |
-| **参照音解析（FFT）・スペクトル比較・WAV出力** | Smith (*SASP*), Harris (1978, 窓関数), Grey / McAdams (*Timbre Space*), Lipshitz et al.（ディザ） | 2, 5, 7 |
-| **Web Audio タイミング精度・AudioWorklet 設計** | W3C / MDN Web Audio, *A Tale of Two Clocks*, *Enter AudioWorklet* / *Design Pattern*, *Audio EQ Cookbook* | 7, 8 |
+| **オーディオ・アクセシビリティ（音量分離・自動再生・視覚併用）** | W3C WCAG 2.2 (1.4.2 / 1.4.7), Xbox Accessibility Guidelines (XAG), Game Accessibility Guidelines | 7 |
+| **参照音解析（FFT）・スペクトル比較・WAV出力** | Smith (*SASP*), Harris (1978, 窓関数), Grey / McAdams (*Timbre Space*), Lipshitz et al.（ディザ） | 2, 5, 8 |
+| **Web Audio タイミング精度・AudioWorklet 設計** | W3C / MDN Web Audio, *A Tale of Two Clocks*, *Enter AudioWorklet* / *Design Pattern*, *Audio EQ Cookbook* | 8, 9 |
 
 ---
 
@@ -139,7 +142,30 @@
 
 ---
 
-## 7. 純 JS DSP / AudioWorklet 核心アルゴリズム（フィルター・エイリアシング対策・補間・窓関数）
+## 7. ゲームオーディオ実務・UIサウンド・アクセシビリティ
+
+ブラウザゲームや Web アプリの実戦運用で不可欠となる、操作音・通知音の設計、同時発音・優先度・動的ミキシングの実装思想、および多様な聴覚環境へ配慮するための一次資料・公式ガイドライン。
+
+- **Thomas Hermann, Andy Hunt & John G. Neuhoff (eds.), [*The Sonification Handbook*](https://sonification.de/handbook/download/) (Logos Verlag, 2011 / 無料公開 PDF)**
+  - 国際コミュニティ ICAD による非音声 UI オーディオ（ソニフィケーション・Auditory Display）の決定版ハンドブック。Auditory Icons・Earcons・パラメータマッピング等の専門章を網羅。
+- **William W. Gaver, *Auditory Icons: Using Sound in Computer Interfaces* (*Human-Computer Interaction*, 1986)**
+  - 現実の物理メタファー（スイッチの噛み合い、紙・木・金属の接触など）で UI イベントを直感的に伝える **Auditory Icons** の原論文。
+- **Meera M. Blattner, Denise A. Sumikawa & Robert M. Greenberg, *Earcons and Icons: Their Structure and Common Design Principles* (*Human-Computer Interaction*, 1989)**
+  - 抽象的な音高・リズム・音色モチーフの組み合わせで階層・状態・成功／失敗・警告を体系化する **Earcons** の原論文。
+- **Karen Collins, *Game Sound: An Introduction to the History, Theory, and Practice of Video Game Music and Sound Design* (MIT Press, 2008)**
+  - ダイジェティック（世界内の音）／ノンダイジェティック（UI・BGM）の分類や、動的・インタラクティブ音響の理論的基盤を体系化した標準書。
+- **Richard Stevens & Dave Raybould, *Game Audio Implementation* (Focal Press, 2015) / Michael Sweet, *Writing Interactive Music for Video Games* (Addison-Wesley, 2014)**
+  - ボイス数制限、優先度制御、動的ミキシング、空間トリガー、および状態遷移ベースの適応型 BGM 実装を扱うゲームオーディオ実務の定番書。
+- **Audiokinetic Wwise 公式設計概念（[*Understanding HDR Audio*](https://www.audiokinetic.com/en/library/edge/?source=Help&id=understanding_hdr) / Voice Limiting / Virtual Voices）**
+  - 素の Web Audio で自前実装する際にもそのまま応用できる、商用ゲーム標準の「ダイナミックレンジ窓（HDR）による重要音の自動押し出し」と同時発音数管理の設計思想。
+- **[W3C WCAG 2.2](https://www.w3.org/TR/WCAG22/)（1.4.2 Audio Control / 1.4.7 Low or No Background Audio）**
+  - Web 標準の音声アクセシビリティ規格。3秒を超える音声の独立停止・音量調整（Level A）、および重要音声と背景音の 20 dB 差確保・背景音オフ切替（Level AAA）の基準。
+- **[Microsoft Xbox Accessibility Guidelines (XAGs)](https://learn.microsoft.com/en-us/gaming/accessibility/guidelines)（XAG 103 / 104 / 105） / [Game Accessibility Guidelines](https://gameaccessibilityguidelines.com/)（Audio セクション）**
+  - ゲーム音声アクセシビリティの業界標準ガイドライン。音単独に依存しない視覚・触覚キューの併用、Master / BGM / SE / UI / Voice の独立ボリューム＆ミュート、字幕・方向性視覚化、明瞭な音色弁別とモノラル／バイノーラル配慮を体系化。
+
+---
+
+## 8. 純 JS DSP / AudioWorklet 核心アルゴリズム（フィルター・エイリアシング対策・補間・窓関数）
 
 標準ノードの限界を超えて AudioWorklet や事前合成 DSP を自前実装する際、音質劣化（折り返し雑音・数値発散・ピッチずれ・量子化ノイズ）を防ぐための基礎アルゴリズム一次資料。
 
@@ -164,7 +190,7 @@
 
 ---
 
-## 8. Web Audio API / AudioWorklet 一次仕様と実装パターン
+## 9. Web Audio API / AudioWorklet 一次仕様と実装パターン
 
 ブラウザ上での正確なタイミング制御・スレッド設計・制約回避のための公式資料。
 

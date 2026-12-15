@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AC SE Engine — se-baseline</title>
+  <style>
+    :root {
+      --bg: #0c0f12;
+      --panel: #14191f;
+      --border: #2a3440;
+      --accent: #d97706;
+      --accent-hi: #f59e0b;
+      --text: #e2e8f0;
+      --muted: #8b9bb0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #182028 0%, var(--bg) 65%);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .panel {
+      width: 100%;
+      max-width: 680px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--accent);
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.25rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent-hi);
+    }
+    .sub {
+      margin: 0 0 20px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    button {
+      background: #1c242d;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 16px 14px;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.12s, background 0.12s, transform 0.06s;
+    }
+    button:hover {
+      border-color: var(--accent);
+      background: #232d38;
+    }
+    button:active {
+      transform: translateY(1px);
+    }
+    button.active {
+      border-color: var(--accent-hi);
+      background: #2c2112;
+    }
+    .btn-id {
+      display: block;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.8rem;
+      color: var(--accent-hi);
+      letter-spacing: 0.1em;
+      margin-bottom: 4px;
+    }
+    .btn-label {
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+    .controls {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .stop-btn {
+      flex: 1;
+      text-align: center;
+      padding: 10px;
+      border-color: #5b2525;
+      color: #fca5a5;
+    }
+    .stop-btn:hover {
+      border-color: #ef4444;
+      background: #2b1515;
+    }
+    .meta {
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+      font-size: 0.84rem;
+      line-height: 1.6;
+      color: var(--muted);
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="panel">
+    <h1>AC Sound Engine // se-baseline</h1>
+    <p class="sub">Pure Web Audio API procedural SE preview</p>
+
+    <div class="grid">
+      <button id="btn-mech">
+        <span class="btn-id">01 / MECH</span>
+        <span class="btn-label">関節駆動〜ブースト噴射</span>
+      </button>
+      <button id="btn-physics">
+        <span class="btn-id">02 / PHYSICS</span>
+        <span class="btn-label">大型実弾着弾・破片散乱</span>
+      </button>
+      <button id="btn-ui">
+        <span class="btn-id">03 / UI</span>
+        <span class="btn-label">FCS ロックオン・HUD通知</span>
+      </button>
+      <button id="btn-env">
+        <span class="btn-id">04 / ENV [OFF]</span>
+        <span class="btn-label">荒廃構造物・砂塵の風（ループ）</span>
+      </button>
+    </div>
+
+    <div class="controls">
+      <button id="btn-stop" class="stop-btn">STOP ALL</button>
+    </div>
+
+    <div id="meta" class="meta"></div>
+  </div>
+
+  <script src="./engine.js"></script>
+  <script>
+    (function () {
+      var audioCtx = null;
+      var engine = null;
+      var envOn = false;
+
+      function ensureEngine() {
+        if (!audioCtx) {
+          var Ctx = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new Ctx();
+          engine = window.__AC_ENGINES__['se-baseline'].create(audioCtx, audioCtx.destination);
+          document.getElementById('meta').textContent =
+            engine.meta.summary + '\n\n' + engine.meta.notes;
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        return engine;
+      }
+
+      var btnEnv = document.getElementById('btn-env');
+      function updateEnvUI() {
+        btnEnv.classList.toggle('active', envOn);
+        btnEnv.querySelector('.btn-id').textContent = '04 / ENV [' + (envOn ? 'ON' : 'OFF') + ']';
+      }
+
+      document.getElementById('btn-mech').addEventListener('click', function () {
+        ensureEngine().trigger('mech');
+      });
+      document.getElementById('btn-physics').addEventListener('click', function () {
+        ensureEngine().trigger('physics');
+      });
+      document.getElementById('btn-ui').addEventListener('click', function () {
+        ensureEngine().trigger('ui');
+      });
+      btnEnv.addEventListener('click', function () {
+        envOn = !envOn;
+        ensureEngine().setEnv(envOn);
+        updateEnvUI();
+      });
+      document.getElementById('btn-stop').addEventListener('click', function () {
+        if (engine) {
+          engine.stopAll();
+        }
+        envOn = false;
+        updateEnvUI();
+      });
+    })();
+  </script>
+</body>
+</html>

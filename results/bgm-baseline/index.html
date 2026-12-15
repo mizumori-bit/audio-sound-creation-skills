@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AC BGM Engine — bgm-baseline</title>
+  <style>
+    :root {
+      --bg: #0c0e11;
+      --panel: #15191f;
+      --border: #2c3440;
+      --accent: #d97a2b;
+      --accent-dim: #7a451a;
+      --text: #d8dee9;
+      --muted: #8492a6;
+      --ok: #58c494;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', 'Meiryo', monospace, sans-serif;
+      line-height: 1.5;
+    }
+    .wrap {
+      max-width: 820px;
+      margin: 0 auto;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 20px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 18px;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    button {
+      background: #1d232b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 16px;
+      cursor: pointer;
+      font-size: 13px;
+      letter-spacing: 0.06em;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    button:hover {
+      border-color: var(--accent);
+    }
+    button.active {
+      background: var(--accent-dim);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.stop {
+      margin-left: auto;
+      border-color: #6b2b2b;
+      color: #f0a8a8;
+    }
+    button.stop:hover {
+      border-color: #d94b4b;
+    }
+    canvas {
+      width: 100%;
+      height: 110px;
+      display: block;
+      background: #080a0d;
+      border: 1px solid #222933;
+    }
+    .parts-title {
+      font-size: 12px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 10px;
+    }
+    .parts {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 8px;
+    }
+    label.part-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      background: #11151b;
+      border: 1px solid #252c36;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    label.part-item input {
+      accent-color: var(--accent);
+    }
+    .meta-summary {
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+    pre.meta-notes {
+      margin: 0;
+      white-space: pre-wrap;
+      font-family: inherit;
+      font-size: 12px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>AC BGM SYNTH // bgm-baseline</h1>
+    <div class="sub">Pure Web Audio API Real-Time Synthesizer &amp; Sequencer</div>
+
+    <div class="panel">
+      <div class="controls">
+        <button data-track="daily">01. DAILY (ガレージ / 86 BPM)</button>
+        <button data-track="explore">02. EXPLORE (潜入探索 / 116 BPM)</button>
+        <button data-track="battle">03. BATTLE (高速AC戦 / 156 BPM)</button>
+        <button class="stop" id="stopBtn">STOP</button>
+      </div>
+      <canvas id="viz" width="780" height="110"></canvas>
+    </div>
+
+    <div class="panel">
+      <div class="parts-title" id="partsTitle">PARTS MIXER (トラックを選択して再生してください)</div>
+      <div class="parts" id="partsBox"></div>
+    </div>
+
+    <div class="panel">
+      <div class="parts-title">ENGINE META</div>
+      <div class="meta-summary" id="metaSummary"></div>
+      <pre class="meta-notes" id="metaNotes"></pre>
+    </div>
+  </div>
+
+  <script src="./engine.js"></script>
+  <script>
+    (function () {
+      var audioCtx = null;
+      var engine = null;
+      var analyser = null;
+      var activeTrack = null;
+      var rafId = null;
+
+      var buttons = Array.prototype.slice.call(document.querySelectorAll('button[data-track]'));
+      var stopBtn = document.getElementById('stopBtn');
+      var partsTitle = document.getElementById('partsTitle');
+      var partsBox = document.getElementById('partsBox');
+      var metaSummary = document.getElementById('metaSummary');
+      var metaNotes = document.getElementById('metaNotes');
+      var canvas = document.getElementById('viz');
+      var ctx2d = canvas.getContext('2d');
+
+      function ensureEngine() {
+        if (engine) return engine;
+        var AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AC();
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.connect(audioCtx.destination);
+        engine = window.__AC_ENGINES__['bgm-baseline'].create(audioCtx, analyser);
+        metaSummary.textContent = engine.meta.summary;
+        metaNotes.textContent = engine.meta.notes;
+        startVisualizer();
+        return engine;
+      }
+
+      function renderParts(trackId) {
+        partsBox.innerHTML = '';
+        if (!trackId || !engine) {
+          partsTitle.textContent = 'PARTS MIXER (トラックを選択して再生してください)';
+          return;
+        }
+        partsTitle.textContent = 'PARTS MIXER — ' + trackId.toUpperCase();
+        var parts = engine.getParts(trackId);
+        parts.forEach(function (p) {
+          var lbl = document.createElement('label');
+          lbl.className = 'part-item';
+          var cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = p.enabled;
+          cb.addEventListener('change', function () {
+            engine.setPartEnabled(trackId, p.id, cb.checked);
+          });
+          var span = document.createElement('span');
+          span.textContent = p.label;
+          lbl.appendChild(cb);
+          lbl.appendChild(span);
+          partsBox.appendChild(lbl);
+        });
+      }
+
+      function setActiveButton(trackId) {
+        buttons.forEach(function (b) {
+          b.classList.toggle('active', b.getAttribute('data-track') === trackId);
+        });
+      }
+
+      buttons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var tId = btn.getAttribute('data-track');
+          ensureEngine();
+          activeTrack = tId;
+          engine.play(tId);
+          setActiveButton(tId);
+          renderParts(tId);
+        });
+      });
+
+      stopBtn.addEventListener('click', function () {
+        if (engine) {
+          engine.stop();
+        }
+        activeTrack = null;
+        setActiveButton(null);
+      });
+
+      function startVisualizer() {
+        var freqData = new Uint8Array(analyser.frequencyBinCount);
+        function draw() {
+          rafId = requestAnimationFrame(draw);
+          analyser.getByteFrequencyData(freqData);
+          ctx2d.fillStyle = '#080a0d';
+          ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+          var barW = canvas.width / freqData.length;
+          for (var i = 0; i < freqData.length; i++) {
+            var h = (freqData[i] / 255) * (canvas.height - 8);
+            ctx2d.fillStyle = i < 18 ? '#d97a2b' : '#5e88a6';
+            ctx2d.fillRect(i * barW, canvas.height - h, Math.max(1, barW - 1), h);
+          }
+        }
+        draw();
+      }
+    })();
+  </script>
+</body>
+</html>

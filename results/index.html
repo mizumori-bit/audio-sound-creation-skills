@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AC Sound Benchmark — Blind A/B Comparison (Baseline vs Skilled)</title>
+  <style>
+    :root {
+      --bg: #0b0e12;
+      --panel: #131820;
+      --panel-2: #19202b;
+      --border: #2a3444;
+      --text: #dce3ec;
+      --muted: #8b98ab;
+      --accent-a: #38bdf8;
+      --accent-b: #f59e0b;
+      --accent-ok: #34d399;
+      --accent-warn: #f87171;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", sans-serif;
+      line-height: 1.5;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, #121720 0%, #0d1117 100%);
+      padding: 18px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .title-group h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-family: var(--font-mono);
+    }
+    .title-group p {
+      margin: 4px 0 0;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .top-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 7px 12px;
+      font-size: 0.84rem;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.12s, border-color 0.12s, transform 0.06s;
+    }
+    button:hover { background: #222c3b; border-color: #4b5d78; }
+    button:active { transform: translateY(1px); }
+    button.primary {
+      background: #1e3a5f;
+      border-color: var(--accent-a);
+      color: #e6f6ff;
+    }
+    button.reveal-btn {
+      background: #3a2910;
+      border-color: var(--accent-b);
+      color: #fef3c7;
+      font-weight: 600;
+    }
+    button.danger {
+      background: #3b1518;
+      border-color: var(--accent-warn);
+      color: #fee2e2;
+    }
+    button.active-a {
+      background: #0e3a52;
+      border-color: var(--accent-a);
+      color: #e0f2fe;
+      box-shadow: 0 0 0 1px var(--accent-a) inset;
+    }
+    button.active-b {
+      background: #472e09;
+      border-color: var(--accent-b);
+      color: #fef3c7;
+      box-shadow: 0 0 0 1px var(--accent-b) inset;
+    }
+    button.active-ok {
+      background: #0f3b2e;
+      border-color: var(--accent-ok);
+      color: #d1fae5;
+    }
+    main {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 18px 20px 48px;
+      display: grid;
+      gap: 20px;
+    }
+    .status-bar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px 16px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 16px;
+      align-items: center;
+    }
+    .meters-wrap {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      align-items: center;
+    }
+    canvas.scope {
+      width: 100%;
+      height: 68px;
+      background: #080b0f;
+      border: 1px solid #1f2836;
+      border-radius: 4px;
+      display: block;
+    }
+    .readout {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+    }
+    .readout strong { color: var(--text); }
+    .section-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px;
+    }
+    .section-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .section-header h2 {
+      margin: 0;
+      font-size: 1rem;
+      font-family: var(--font-mono);
+      letter-spacing: 0.05em;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 900px) {
+      .grid-2, .status-bar, .meters-wrap { grid-template-columns: 1fr; }
+    }
+    .slot-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .slot-card.slot-a { border-top: 3px solid var(--accent-a); }
+    .slot-card.slot-b { border-top: 3px solid var(--accent-b); }
+    .slot-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .slot-title {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.96rem;
+    }
+    .badge {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      background: #10151c;
+      color: var(--muted);
+    }
+    .badge.skilled { border-color: var(--accent-ok); color: var(--accent-ok); background: #0c2920; }
+    .badge.baseline { border-color: #94a3b8; color: #cbd5e1; background: #1e293b; }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .se-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .se-item {
+      background: #11161f;
+      border: 1px solid #242e3d;
+      border-radius: 4px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .se-item-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-family: var(--font-mono);
+    }
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-family: var(--font-mono);
+    }
+    .slider-row input[type="range"] { flex: 1; accent-color: var(--accent-a); }
+    .parts-box {
+      background: #10151d;
+      border: 1px solid #232c3b;
+      border-radius: 4px;
+      padding: 8px;
+    }
+    .parts-title {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-family: var(--font-mono);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .parts-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .part-chip {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      overflow: hidden;
+      background: #161d28;
+    }
+    .part-chip button {
+      border: none;
+      border-radius: 0;
+      padding: 4px 7px;
+      font-size: 0.74rem;
+      background: transparent;
+    }
+    .part-chip button.solo-btn {
+      border-left: 1px solid var(--border);
+      color: var(--muted);
+      padding: 4px 6px;
+      font-family: var(--font-mono);
+    }
+    .part-chip.off { opacity: 0.45; }
+    .part-chip.solo-on button.solo-btn {
+      background: #472e09;
+      color: #fde68a;
+    }
+    .vote-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .reveal-panel {
+      margin-top: 10px;
+      background: #0e131a;
+      border: 1px solid #2b384c;
+      border-radius: 4px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+      display: none;
+    }
+    .reveal-panel.visible { display: block; }
+    .reveal-panel pre {
+      white-space: pre-wrap;
+      margin: 6px 0 0;
+      font-family: inherit;
+      color: #c5d0df;
+      font-size: 0.78rem;
+    }
+    .reveal-panel a {
+      color: var(--accent-a);
+      text-decoration: none;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+    }
+    .reveal-panel a:hover { text-decoration: underline; }
+    .quick-compare-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      background: #10151d;
+      border: 1px solid #243042;
+      border-radius: 4px;
+      padding: 8px 10px;
+      margin-bottom: 12px;
+      font-size: 0.8rem;
+    }
+    .error-banner {
+      display: none;
+      background: #3b1518;
+      border: 1px solid var(--accent-warn);
+      color: #fecaca;
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-group">
+      <h1>AC Sound Benchmark // Blind A/B Lab</h1>
+      <p>Armored Core 風プロシージャル音響 — スキルなし (Baseline) vs スキルあり (Skilled) の公平ブラインド比較</p>
+    </div>
+    <div class="top-controls">
+      <button id="btn-init" class="primary">Audio 初期化</button>
+      <button id="btn-reshuffle">A/B 再シャッフル (Blind)</button>
+      <button id="btn-reveal" class="reveal-btn">種明かし (Reveal)</button>
+      <button id="btn-stop-all" class="danger">全停止 (STOP ALL)</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="error-banner" class="error-banner"></div>
+
+    <section class="status-bar">
+      <div class="meters-wrap">
+        <canvas id="scope-wave" class="scope" width="520" height="68"></canvas>
+        <canvas id="scope-fft" class="scope" width="520" height="68"></canvas>
+      </div>
+      <div>
+        <div class="readout">
+          <span>STATE: <strong id="ctx-state">未初期化</strong></span>
+          <span>SR: <strong id="ctx-sr">-</strong></span>
+          <span>PEAK: <strong id="meter-peak">-∞ dBFS</strong></span>
+          <span>RMS: <strong id="meter-rms">-∞ dBFS</strong></span>
+        </div>
+        <div class="slider-row" style="margin-top:8px;">
+          <span>MASTER VOL</span>
+          <input id="master-gain" type="range" min="0" max="1.5" step="0.01" value="0.90" />
+          <span id="master-gain-val">90%</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 1: SE 4種 A/B -->
+    <section class="section-card">
+      <div class="section-header">
+        <h2>01 // SE BENCHMARK (4 TYPES: MECH / PHYSICS / ENV / UI)</h2>
+        <div class="vote-bar">
+          <span>直感メモ (種明かし前):</span>
+          <button id="vote-se-a" data-vote="A">SE-A が好み</button>
+          <button id="vote-se-b" data-vote="B">SE-B が好み</button>
+          <span id="vote-se-result" style="font-family:var(--font-mono);"></span>
+        </div>
+      </div>
+
+      <div class="quick-compare-bar">
+        <strong style="font-family:var(--font-mono);">交互ワンクリック比較:</strong>
+        <button id="se-alt-mech">MECH (A→B交互)</button>
+        <button id="se-alt-physics">PHYSICS (A→B交互)</button>
+        <button id="se-alt-ui">UI (A→B交互)</button>
+        <span id="se-alt-status" style="color:var(--muted);font-family:var(--font-mono);">次は A</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="slot-card slot-a" id="card-se-A">
+          <div class="slot-head">
+            <span class="slot-title">SE — CANDIDATE A</span>
+            <span class="badge" id="badge-se-A">BLIND (???)</span>
+          </div>
+          <div class="slider-row">
+            <span>GAIN (音量揃え)</span>
+            <input id="gain-se-A" type="range" min="0" max="2" step="0.02" value="1" />
+            <span id="gain-se-A-val">0.0 dB</span>
+          </div>
+          <div class="se-grid">
+            <div class="se-item">
+              <div class="se-item-label">1. MECH (関節/ブースト)</div>
+              <div class="btn-row">
+                <button data-se="A" data-id="mech">単発</button>
+                <button data-se="A" data-rapid="mech">連打×4</button>
+              </div>
+            </div>
+            <div class="se-item">
+              <div class="se-item-label">2. PHYSICS (着弾/破片)</div>
+              <div class="btn-row">
+                <button data-se="A" data-id="physics">単発</button>
+                <button data-se="A" data-rapid="physics">連打×4</button>
+              </div>
+            </div>
+            <div class="se-item">
+              <div class="se-item-label">3. ENV (荒廃環境ループ)</div>
+              <div class="btn-row">
+                <button id="env-toggle-A" data-env="A">ENV OFF</button>
+              </div>
+            </div>
+            <div class="se-item">
+              <div class="se-item-label">4. UI (ロックオン/FCS)</div>
+              <div class="btn-row">
+                <button data-se="A" data-id="ui">単発</button>
+                <button data-se="A" data-rapid="ui">連打×5</button>
+              </div>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button data-se-scene="A">最密同時発火テスト (ENV+MECH+PHYSICS+UI)</button>
+            <button data-se-stop="A">SE-A 停止</button>
+          </div>
+          <div class="reveal-panel" id="reveal-se-A"></div>
+        </div>
+
+        <div class="slot-card slot-b" id="card-se-B">
+          <div class="slot-head">
+            <span class="slot-title">SE — CANDIDATE B</span>
+            <span class="badge" id="badge-se-B">BLIND (???)</span>
+          </div>
+          <div class="slider-row">
+            <span>GAIN (音量揃え)</span>
+            <input id="gain-se-B" type="range" min="0" max="2" step="0.02" value="1" />
+            <span id="gain-se-B-val">0.0 dB</span>
+          </div>
+          <div class="se-grid">
+            <div class="se-item">
+              <div class="se-item-label">1. MECH (関節/ブースト)</div>
+              <div class="btn-row">
+                <button data-se="B" data-id="mech">単発</button>
+                <button data-se="B" data-rapid="mech">連打×4</button>
+              </div>
+            </div>
+            <div class="se-item">
+              <div class="se-item-label">2. PHYSICS (着弾/破片)</div>
+              <div class="btn-row">
+                <button data-se="B" data-id="physics">単発</button>
+                <button data-se="B" data-rapid="physics">連打×4</button>
+              </div>
+            </div>
+            <div class="se-item">
+              <div class="se-item-label">3. ENV (荒廃環境ループ)</div>
+              <div class="btn-row">
+                <button id="env-toggle-B" data-env="B">ENV OFF</button>
+              </div>
+            </div>
+            <div class="se-item">
+              <div class="se-item-label">4. UI (ロックオン/FCS)</div>
+              <div class="btn-row">
+                <button data-se="B" data-id="ui">単発</button>
+                <button data-se="B" data-rapid="ui">連打×5</button>
+              </div>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button data-se-scene="B">最密同時発火テスト (ENV+MECH+PHYSICS+UI)</button>
+            <button data-se-stop="B">SE-B 停止</button>
+          </div>
+          <div class="reveal-panel" id="reveal-se-B"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: BGM 3種 A/B -->
+    <section class="section-card">
+      <div class="section-header">
+        <h2>02 // BGM BENCHMARK (3 TRACKS: DAILY / EXPLORE / BATTLE)</h2>
+        <div class="vote-bar">
+          <span>直感メモ (種明かし前):</span>
+          <button id="vote-bgm-a" data-vote-bgm="A">BGM-A が好み</button>
+          <button id="vote-bgm-b" data-vote-bgm="B">BGM-B が好み</button>
+          <span id="vote-bgm-result" style="font-family:var(--font-mono);"></span>
+        </div>
+      </div>
+
+      <div class="quick-compare-bar">
+        <strong style="font-family:var(--font-mono);">即座に A↔B 切替 (BGM同士は排他再生):</strong>
+        <button id="bgm-swap-ab">A ↔ B 切替</button>
+        <span id="bgm-now-playing" style="color:var(--muted);font-family:var(--font-mono);">再生中: なし（SE を重ねて鳴らすことも可能です）</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="slot-card slot-a" id="card-bgm-A">
+          <div class="slot-head">
+            <span class="slot-title">BGM — CANDIDATE A</span>
+            <span class="badge" id="badge-bgm-A">BLIND (???)</span>
+          </div>
+          <div class="slider-row">
+            <span>GAIN (音量揃え)</span>
+            <input id="gain-bgm-A" type="range" min="0" max="2" step="0.02" value="1" />
+            <span id="gain-bgm-A-val">0.0 dB</span>
+          </div>
+          <div class="btn-row">
+            <button data-bgm="A" data-track="daily">1. DAILY (ガレージ)</button>
+            <button data-bgm="A" data-track="explore">2. EXPLORE (探索)</button>
+            <button data-bgm="A" data-track="battle">3. BATTLE (AC戦)</button>
+            <button data-bgm-stop="A">停止</button>
+          </div>
+          <div class="parts-box">
+            <div class="parts-title">
+              <span>パート別 ON/OFF・ソロ (S)</span>
+              <button data-parts-reset="A" style="padding:2px 6px;font-size:0.7rem;">ALL ON</button>
+            </div>
+            <div class="parts-list" id="parts-bgm-A">
+              <span style="color:var(--muted);font-size:0.76rem;">トラック再生後にパートが表示されます</span>
+            </div>
+          </div>
+          <div class="reveal-panel" id="reveal-bgm-A"></div>
+        </div>
+
+        <div class="slot-card slot-b" id="card-bgm-B">
+          <div class="slot-head">
+            <span class="slot-title">BGM — CANDIDATE B</span>
+            <span class="badge" id="badge-bgm-B">BLIND (???)</span>
+          </div>
+          <div class="slider-row">
+            <span>GAIN (音量揃え)</span>
+            <input id="gain-bgm-B" type="range" min="0" max="2" step="0.02" value="1" />
+            <span id="gain-bgm-B-val">0.0 dB</span>
+          </div>
+          <div class="btn-row">
+            <button data-bgm="B" data-track="daily">1. DAILY (ガレージ)</button>
+            <button data-bgm="B" data-track="explore">2. EXPLORE (探索)</button>
+            <button data-bgm="B" data-track="battle">3. BATTLE (AC戦)</button>
+            <button data-bgm-stop="B">停止</button>
+          </div>
+          <div class="parts-box">
+            <div class="parts-title">
+              <span>パート別 ON/OFF・ソロ (S)</span>
+              <button data-parts-reset="B" style="padding:2px 6px;font-size:0.7rem;">ALL ON</button>
+            </div>
+            <div class="parts-list" id="parts-bgm-B">
+              <span style="color:var(--muted);font-size:0.76rem;">トラック再生後にパートが表示されます</span>
+            </div>
+          </div>
+          <div class="reveal-panel" id="reveal-bgm-B"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 4つの独立エンジンを読み込み -->
+  <script src="./se-baseline/engine.js"></script>
+  <script src="./se-skilled/engine.js"></script>
+  <script src="./bgm-baseline/engine.js"></script>
+  <script src="./bgm-skilled/engine.js"></script>
+
+  <script>
+    (function () {
+      const engines = window.__AC_ENGINES__ || {};
+      const requiredKeys = ['se-baseline', 'se-skilled', 'bgm-baseline', 'bgm-skilled'];
+      const missing = requiredKeys.filter((k) => !engines[k] || typeof engines[k].create !== 'function');
+      const errorBanner = document.getElementById('error-banner');
+      if (missing.length) {
+        errorBanner.style.display = 'block';
+        errorBanner.textContent = 'エンジン読み込み失敗: ' + missing.join(', ');
+      }
+
+      const LABELS = {
+        'se-baseline': { name: 'SE Baseline (スキルなし)', cls: 'baseline', href: './se-baseline/index.html' },
+        'se-skilled': { name: 'SE Skilled (スキルあり)', cls: 'skilled', href: './se-skilled/index.html' },
+        'bgm-baseline': { name: 'BGM Baseline (スキルなし)', cls: 'baseline', href: './bgm-baseline/index.html' },
+        'bgm-skilled': { name: 'BGM Skilled (スキルあり)', cls: 'skilled', href: './bgm-skilled/index.html' }
+      };
+
+      let audioCtx = null;
+      let masterGain = null;
+      let analyser = null;
+      let revealed = false;
+
+      // ランダム割当（SE と BGM をそれぞれ独立にシャッフル）
+      let mapping = {
+        se: { A: 'se-baseline', B: 'se-skilled' },
+        bgm: { A: 'bgm-baseline', B: 'bgm-skilled' }
+      };
+
+      const instances = {
+        se: { A: null, B: null },
+        bgm: { A: null, B: null }
+      };
+      const slotGains = {
+        se: { A: null, B: null },
+        bgm: { A: null, B: null }
+      };
+      const envState = { A: false, B: false };
+      let currentBgmSlot = null;
+      let currentBgmTrack = 'battle';
+      let rapidTimers = [];
+      let altNext = 'A';
+      let voteSe = null;
+      let voteBgm = null;
+      const soloState = { A: null, B: null };
+
+      function shufflePair(pair) {
+        return Math.random() < 0.5 ? [pair[0], pair[1]] : [pair[1], pair[0]];
+      }
+
+      function assignRandomly() {
+        const [seA, seB] = shufflePair(['se-baseline', 'se-skilled']);
+        const [bgmA, bgmB] = shufflePair(['bgm-baseline', 'bgm-skilled']);
+        mapping.se = { A: seA, B: seB };
+        mapping.bgm = { A: bgmA, B: bgmB };
+        revealed = false;
+        voteSe = null;
+        voteBgm = null;
+        updateVoteUI();
+        updateRevealUI();
+      }
+
+      function gainToDbText(g) {
+        if (g <= 0.0001) return '-∞ dB';
+        const db = 20 * Math.log10(g);
+        return (db >= 0 ? '+' : '') + db.toFixed(1) + ' dB';
+      }
+
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AC();
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = parseFloat(document.getElementById('master-gain').value);
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 2048;
+          analyser.smoothingTimeConstant = 0.78;
+          masterGain.connect(analyser);
+          analyser.connect(audioCtx.destination);
+          buildInstances();
+          startMeters();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        document.getElementById('ctx-state').textContent = audioCtx.state.toUpperCase();
+        document.getElementById('ctx-sr').textContent = audioCtx.sampleRate + ' Hz';
+      }
+
+      function teardownInstances() {
+        clearRapidTimers();
+        ['A', 'B'].forEach((slot) => {
+          try { instances.se[slot] && instances.se[slot].stopAll(); } catch (_) {}
+          try { instances.bgm[slot] && instances.bgm[slot].stop(); } catch (_) {}
+          try { slotGains.se[slot] && slotGains.se[slot].disconnect(); } catch (_) {}
+          try { slotGains.bgm[slot] && slotGains.bgm[slot].disconnect(); } catch (_) {}
+          instances.se[slot] = null;
+          instances.bgm[slot] = null;
+          slotGains.se[slot] = null;
+          slotGains.bgm[slot] = null;
+          envState[slot] = false;
+          soloState[slot] = null;
+        });
+        currentBgmSlot = null;
+        updateEnvButtons();
+        updateBgmButtons();
+        renderParts('A');
+        renderParts('B');
+      }
+
+      function buildInstances() {
+        teardownInstances();
+        if (!audioCtx) return;
+        ['A', 'B'].forEach((slot) => {
+          const seKey = mapping.se[slot];
+          const bgmKey = mapping.bgm[slot];
+
+          const gSe = audioCtx.createGain();
+          gSe.gain.value = parseFloat(document.getElementById('gain-se-' + slot).value);
+          gSe.connect(masterGain);
+          slotGains.se[slot] = gSe;
+          if (engines[seKey]) {
+            instances.se[slot] = engines[seKey].create(audioCtx, gSe);
+          }
+
+          const gBgm = audioCtx.createGain();
+          gBgm.gain.value = parseFloat(document.getElementById('gain-bgm-' + slot).value);
+          gBgm.connect(masterGain);
+          slotGains.bgm[slot] = gBgm;
+          if (engines[bgmKey]) {
+            instances.bgm[slot] = engines[bgmKey].create(audioCtx, gBgm);
+          }
+        });
+        updateRevealUI();
+      }
+
+      function clearRapidTimers() {
+        rapidTimers.forEach((id) => clearTimeout(id));
+        rapidTimers = [];
+      }
+
+      function stopAll() {
+        clearRapidTimers();
+        ['A', 'B'].forEach((slot) => {
+          try { instances.se[slot] && instances.se[slot].stopAll(); } catch (_) {}
+          try { instances.bgm[slot] && instances.bgm[slot].stop(); } catch (_) {}
+          envState[slot] = false;
+        });
+        currentBgmSlot = null;
+        updateEnvButtons();
+        updateBgmButtons();
+      }
+
+      function updateEnvButtons() {
+        ['A', 'B'].forEach((slot) => {
+          const btn = document.getElementById('env-toggle-' + slot);
+          btn.textContent = envState[slot] ? 'ENV ON' : 'ENV OFF';
+          btn.classList.toggle('active-' + slot.toLowerCase(), envState[slot]);
+        });
+      }
+
+      function updateBgmButtons() {
+        document.querySelectorAll('button[data-bgm]').forEach((btn) => {
+          const slot = btn.dataset.bgm;
+          const track = btn.dataset.track;
+          const isOn = currentBgmSlot === slot && currentBgmTrack === track;
+          btn.classList.toggle('active-a', isOn && slot === 'A');
+          btn.classList.toggle('active-b', isOn && slot === 'B');
+        });
+        const label = document.getElementById('bgm-now-playing');
+        if (currentBgmSlot) {
+          label.textContent = `再生中: BGM-${currentBgmSlot} / ${currentBgmTrack.toUpperCase()}（SE を同時に重ねて試聴可能）`;
+        } else {
+          label.textContent = '再生中: なし（SE を重ねて鳴らすことも可能です）';
+        }
+      }
+
+      function playBgm(slot, trackId) {
+        ensureAudio();
+        const other = slot === 'A' ? 'B' : 'A';
+        try { instances.bgm[other] && instances.bgm[other].stop(); } catch (_) {}
+        soloState[slot] = null;
+        if (instances.bgm[slot]) {
+          instances.bgm[slot].play(trackId);
+          currentBgmSlot = slot;
+          currentBgmTrack = trackId;
+          updateBgmButtons();
+          renderParts(slot);
+        }
+      }
+
+      function renderParts(slot) {
+        const container = document.getElementById('parts-bgm-' + slot);
+        container.innerHTML = '';
+        const inst = instances.bgm[slot];
+        if (!inst || typeof inst.getParts !== 'function' || currentBgmSlot !== slot) {
+          container.innerHTML = '<span style="color:var(--muted);font-size:0.76rem;">トラック再生後にパートが表示されます</span>';
+          return;
+        }
+        const parts = inst.getParts(currentBgmTrack) || [];
+        if (!parts.length) {
+          container.innerHTML = '<span style="color:var(--muted);font-size:0.76rem;">このエンジンはパート分離に未対応です</span>';
+          return;
+        }
+        parts.forEach((p, idx) => {
+          const chip = document.createElement('div');
+          chip.className = 'part-chip' + (p.enabled ? '' : ' off') + (soloState[slot] === p.id ? ' solo-on' : '');
+          const labelBtn = document.createElement('button');
+          // ブラインド時はパート名から設計元が推測されにくいよう、そのまま表示しつつもパート機能は公平に利用可能にする
+          labelBtn.textContent = revealed ? p.label : `Part ${idx + 1}`;
+          labelBtn.title = revealed ? p.label : `Part ${idx + 1} (種明かし後に正式名称表示)`;
+          labelBtn.addEventListener('click', () => {
+            soloState[slot] = null;
+            inst.setPartEnabled(currentBgmTrack, p.id, !p.enabled);
+            renderParts(slot);
+          });
+          const soloBtn = document.createElement('button');
+          soloBtn.className = 'solo-btn';
+          soloBtn.textContent = 'S';
+          soloBtn.title = 'ソロ切替';
+          soloBtn.addEventListener('click', () => {
+            if (soloState[slot] === p.id) {
+              soloState[slot] = null;
+              parts.forEach((x) => inst.setPartEnabled(currentBgmTrack, x.id, true));
+            } else {
+              soloState[slot] = p.id;
+              parts.forEach((x) => inst.setPartEnabled(currentBgmTrack, x.id, x.id === p.id));
+            }
+            renderParts(slot);
+          });
+          chip.appendChild(labelBtn);
+          chip.appendChild(soloBtn);
+          container.appendChild(chip);
+        });
+      }
+
+      function updateVoteUI() {
+        document.getElementById('vote-se-a').classList.toggle('active-a', voteSe === 'A');
+        document.getElementById('vote-se-b').classList.toggle('active-b', voteSe === 'B');
+        document.getElementById('vote-bgm-a').classList.toggle('active-a', voteBgm === 'A');
+        document.getElementById('vote-bgm-b').classList.toggle('active-b', voteBgm === 'B');
+
+        const seRes = document.getElementById('vote-se-result');
+        const bgmRes = document.getElementById('vote-bgm-result');
+        if (revealed && voteSe) {
+          seRes.textContent = `→ あなたが選んだ SE-${voteSe} は ${LABELS[mapping.se[voteSe]].name} でした！`;
+        } else {
+          seRes.textContent = voteSe ? `選択中: SE-${voteSe}` : '';
+        }
+        if (revealed && voteBgm) {
+          bgmRes.textContent = `→ あなたが選んだ BGM-${voteBgm} は ${LABELS[mapping.bgm[voteBgm]].name} でした！`;
+        } else {
+          bgmRes.textContent = voteBgm ? `選択中: BGM-${voteBgm}` : '';
+        }
+      }
+
+      function updateRevealUI() {
+        ['se', 'bgm'].forEach((kind) => {
+          ['A', 'B'].forEach((slot) => {
+            const key = mapping[kind][slot];
+            const info = LABELS[key];
+            const badge = document.getElementById(`badge-${kind}-${slot}`);
+            const panel = document.getElementById(`reveal-${kind}-${slot}`);
+            if (revealed) {
+              badge.textContent = info.name;
+              badge.className = 'badge ' + info.cls;
+              const inst = instances[kind][slot];
+              const meta = (inst && inst.meta) || { summary: '（Audio 初期化後に詳細メタ情報を表示）', notes: '' };
+              panel.innerHTML = '';
+              const head = document.createElement('div');
+              head.style.display = 'flex';
+              head.style.justifyContent = 'space-between';
+              head.style.gap = '8px';
+              const strong = document.createElement('strong');
+              strong.textContent = info.name + ' — ' + (meta.summary || '');
+              const link = document.createElement('a');
+              link.href = info.href;
+              link.target = '_blank';
+              link.textContent = '単体ページを開く ↗';
+              head.appendChild(strong);
+              head.appendChild(link);
+              const pre = document.createElement('pre');
+              pre.textContent = meta.notes || '';
+              panel.appendChild(head);
+              panel.appendChild(pre);
+              panel.classList.add('visible');
+            } else {
+              badge.textContent = 'BLIND (???)';
+              badge.className = 'badge';
+              panel.classList.remove('visible');
+            }
+          });
+        });
+        document.getElementById('btn-reveal').textContent = revealed ? 'ブラインドに戻す' : '種明かし (Reveal)';
+        updateVoteUI();
+        renderParts('A');
+        renderParts('B');
+      }
+
+      // リアルタイムメーター（波形・FFT・Peak/RMS dBFS）
+      let meterStarted = false;
+      function startMeters() {
+        if (meterStarted || !analyser) return;
+        meterStarted = true;
+        const waveCanvas = document.getElementById('scope-wave');
+        const fftCanvas = document.getElementById('scope-fft');
+        const wCtx = waveCanvas.getContext('2d');
+        const fCtx = fftCanvas.getContext('2d');
+        const timeBuf = new Float32Array(analyser.fftSize);
+        const freqBuf = new Uint8Array(analyser.frequencyBinCount);
+        const peakEl = document.getElementById('meter-peak');
+        const rmsEl = document.getElementById('meter-rms');
+
+        function draw() {
+          requestAnimationFrame(draw);
+          if (!analyser) return;
+          analyser.getFloatTimeDomainData(timeBuf);
+          analyser.getByteFrequencyData(freqBuf);
+
+          let peak = 0;
+          let sumSq = 0;
+          for (let i = 0; i < timeBuf.length; i++) {
+            const v = Math.abs(timeBuf[i]);
+            if (v > peak) peak = v;
+            sumSq += timeBuf[i] * timeBuf[i];
+          }
+          const rms = Math.sqrt(sumSq / timeBuf.length);
+          const peakDb = peak > 1e-6 ? 20 * Math.log10(peak) : -120;
+          const rmsDb = rms > 1e-6 ? 20 * Math.log10(rms) : -120;
+          peakEl.textContent = peakDb <= -119 ? '-∞ dBFS' : peakDb.toFixed(1) + ' dBFS';
+          peakEl.style.color = peak >= 0.99 ? '#f87171' : '#dce3ec';
+          rmsEl.textContent = rmsDb <= -119 ? '-∞ dBFS' : rmsDb.toFixed(1) + ' dBFS';
+
+          // Waveform
+          wCtx.fillStyle = '#080b0f';
+          wCtx.fillRect(0, 0, waveCanvas.width, waveCanvas.height);
+          wCtx.strokeStyle = '#1f2836';
+          wCtx.beginPath();
+          wCtx.moveTo(0, waveCanvas.height / 2);
+          wCtx.lineTo(waveCanvas.width, waveCanvas.height / 2);
+          wCtx.stroke();
+          wCtx.strokeStyle = '#38bdf8';
+          wCtx.lineWidth = 1.4;
+          wCtx.beginPath();
+          const step = Math.max(1, Math.floor(timeBuf.length / waveCanvas.width));
+          for (let x = 0; x < waveCanvas.width; x++) {
+            const s = timeBuf[x * step] || 0;
+            const y = (0.5 - s * 0.46) * waveCanvas.height;
+            if (x === 0) wCtx.moveTo(x, y); else wCtx.lineTo(x, y);
+          }
+          wCtx.stroke();
+
+          // Spectrum
+          fCtx.fillStyle = '#080b0f';
+          fCtx.fillRect(0, 0, fftCanvas.width, fftCanvas.height);
+          const bars = 96;
+          const bw = fftCanvas.width / bars;
+          for (let i = 0; i < bars; i++) {
+            const idx = Math.floor(Math.pow(i / bars, 2.0) * (freqBuf.length - 1));
+            const val = freqBuf[idx] / 255;
+            const h = val * fftCanvas.height;
+            fCtx.fillStyle = i < 16 ? '#f59e0b' : '#34d399';
+            fCtx.fillRect(i * bw, fftCanvas.height - h, Math.max(1, bw - 1), h);
+          }
+        }
+        draw();
+      }
+
+      // Event Listeners
+      document.getElementById('btn-init').addEventListener('click', ensureAudio);
+      document.getElementById('btn-stop-all').addEventListener('click', stopAll);
+      document.getElementById('btn-reveal').addEventListener('click', () => {
+        if (!audioCtx) ensureAudio();
+        revealed = !revealed;
+        updateRevealUI();
+      });
+      document.getElementById('btn-reshuffle').addEventListener('click', () => {
+        stopAll();
+        assignRandomly();
+        if (audioCtx) buildInstances();
+      });
+
+      document.getElementById('master-gain').addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        document.getElementById('master-gain-val').textContent = Math.round(v * 100) + '%';
+        if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(v, audioCtx.currentTime, 0.015);
+      });
+
+      ['se', 'bgm'].forEach((kind) => {
+        ['A', 'B'].forEach((slot) => {
+          const el = document.getElementById(`gain-${kind}-${slot}`);
+          const valEl = document.getElementById(`gain-${kind}-${slot}-val`);
+          el.addEventListener('input', () => {
+            const v = parseFloat(el.value);
+            valEl.textContent = gainToDbText(v);
+            if (slotGains[kind][slot] && audioCtx) {
+              slotGains[kind][slot].gain.setTargetAtTime(v, audioCtx.currentTime, 0.015);
+            }
+          });
+        });
+      });
+
+      // SE Triggers
+      document.querySelectorAll('button[data-se]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          ensureAudio();
+          const slot = btn.dataset.se;
+          const id = btn.dataset.id;
+          const rapid = btn.dataset.rapid;
+          const inst = instances.se[slot];
+          if (!inst) return;
+          if (id) {
+            inst.trigger(id);
+          } else if (rapid) {
+            const count = rapid === 'ui' ? 5 : 4;
+            const intervalMs = rapid === 'ui' ? 110 : (rapid === 'physics' ? 210 : 280);
+            for (let i = 0; i < count; i++) {
+              rapidTimers.push(setTimeout(() => {
+                if (instances.se[slot]) instances.se[slot].trigger(rapid);
+              }, i * intervalMs));
+            }
+          }
+        });
+      });
+
+      document.querySelectorAll('button[data-env]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          ensureAudio();
+          const slot = btn.dataset.env;
+          envState[slot] = !envState[slot];
+          if (instances.se[slot]) instances.se[slot].setEnv(envState[slot]);
+          updateEnvButtons();
+        });
+      });
+
+      document.querySelectorAll('button[data-se-scene]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          ensureAudio();
+          const slot = btn.dataset.seScene;
+          const inst = instances.se[slot];
+          if (!inst) return;
+          if (!envState[slot]) {
+            envState[slot] = true;
+            inst.setEnv(true);
+            updateEnvButtons();
+          }
+          inst.trigger('mech');
+          rapidTimers.push(setTimeout(() => inst.trigger('physics'), 160));
+          rapidTimers.push(setTimeout(() => inst.trigger('ui'), 260));
+          rapidTimers.push(setTimeout(() => inst.trigger('physics'), 420));
+          rapidTimers.push(setTimeout(() => inst.trigger('ui'), 520));
+        });
+      });
+
+      document.querySelectorAll('button[data-se-stop]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const slot = btn.dataset.seStop;
+          if (instances.se[slot]) instances.se[slot].stopAll();
+          envState[slot] = false;
+          updateEnvButtons();
+        });
+      });
+
+      // SE Alternating A->B quick compare
+      ['mech', 'physics', 'ui'].forEach((id) => {
+        document.getElementById('se-alt-' + id).addEventListener('click', () => {
+          ensureAudio();
+          const slot = altNext;
+          if (instances.se[slot]) instances.se[slot].trigger(id);
+          altNext = slot === 'A' ? 'B' : 'A';
+          document.getElementById('se-alt-status').textContent = `いま再生: SE-${slot} (${id.toUpperCase()}) ／ 次は ${altNext}`;
+        });
+      });
+
+      // BGM Controls
+      document.querySelectorAll('button[data-bgm]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          playBgm(btn.dataset.bgm, btn.dataset.track);
+        });
+      });
+
+      document.querySelectorAll('button[data-bgm-stop]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const slot = btn.dataset.bgmStop;
+          if (instances.bgm[slot]) instances.bgm[slot].stop();
+          if (currentBgmSlot === slot) currentBgmSlot = null;
+          updateBgmButtons();
+          renderParts(slot);
+        });
+      });
+
+      document.getElementById('bgm-swap-ab').addEventListener('click', () => {
+        const nextSlot = currentBgmSlot === 'A' ? 'B' : 'A';
+        playBgm(nextSlot, currentBgmTrack || 'battle');
+      });
+
+      document.querySelectorAll('button[data-parts-reset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const slot = btn.dataset.partsReset;
+          const inst = instances.bgm[slot];
+          if (!inst || currentBgmSlot !== slot) return;
+          soloState[slot] = null;
+          (inst.getParts(currentBgmTrack) || []).forEach((p) => inst.setPartEnabled(currentBgmTrack, p.id, true));
+          renderParts(slot);
+        });
+      });
+
+      // Votes
+      document.querySelectorAll('button[data-vote]').forEach((btn) => {
+        btn.addEventListener('click', () => { voteSe = btn.dataset.vote; updateVoteUI(); });
+      });
+      document.querySelectorAll('button[data-vote-bgm]').forEach((btn) => {
+        btn.addEventListener('click', () => { voteBgm = btn.dataset.voteBgm; updateVoteUI(); });
+      });
+
+      // Initial blind shuffle
+      assignRandomly();
+    })();
+  </script>
+</body>
+</html>

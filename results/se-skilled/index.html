@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AC SE Engine — se-skilled Audition &amp; DSP Audit</title>
+  <style>
+    :root {
+      --bg: #0c0e11;
+      --panel: #14181f;
+      --border: #2a3340;
+      --accent: #e06d24;
+      --accent-dim: #7c3a12;
+      --cyan: #48b8d0;
+      --ok: #3fbf7f;
+      --warn: #e0a832;
+      --err: #e04848;
+      --text: #d8dee9;
+      --muted: #8492a6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', 'Meiryo', monospace, sans-serif;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 20px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 14px;
+      border-radius: 4px;
+    }
+    .card h2 {
+      margin: 0 0 6px;
+      font-size: 14px;
+      letter-spacing: 0.06em;
+      color: var(--cyan);
+      text-transform: uppercase;
+    }
+    .card p { margin: 0 0 12px; font-size: 12px; color: var(--muted); min-height: 36px; }
+    button {
+      background: #1c222d;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      border-radius: 3px;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    button:hover { background: #263040; border-color: var(--accent); }
+    button.primary { background: var(--accent-dim); border-color: var(--accent); color: #fff; }
+    button.primary:hover { background: var(--accent); }
+    button.active { background: #1c4c57; border-color: var(--cyan); color: #fff; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    canvas {
+      width: 100%;
+      height: 110px;
+      background: #080a0d;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      display: block;
+    }
+    pre {
+      background: #080a0d;
+      border: 1px solid var(--border);
+      padding: 12px;
+      border-radius: 3px;
+      font-size: 12px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      color: #c5d1de;
+      margin: 8px 0 0;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      font-size: 11px;
+      border-radius: 2px;
+      font-weight: 700;
+    }
+    .badge.pass { background: rgba(63, 191, 127, 0.18); color: var(--ok); border: 1px solid var(--ok); }
+    .badge.fail { background: rgba(224, 72, 72, 0.18); color: var(--err); border: 1px solid var(--err); }
+    .meter-bar {
+      width: 140px;
+      height: 10px;
+      background: #090b0f;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      border-radius: 2px;
+    }
+    .meter-fill { height: 100%; width: 0%; background: var(--ok); transition: width 0.05s linear; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>FCS // Armored Core SE Engine (se-skilled)</h1>
+    <div class="sub">Pure Web Audio API + Pure JS DSP — Standalone Audition &amp; Automated Numeric Quality Gate</div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>1. MECH (機械SE)</h2>
+        <p>重量級関節・油圧サーボ → 鋼鉄ラッチ → 高圧ブースター点火＆スラスター噴射</p>
+        <div class="row">
+          <button class="primary" id="btnMech">TRIGGER [1]</button>
+          <button id="btnMechRapid">RAPID ×4</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>2. PHYSICS (物理SE)</h2>
+        <p>大型実弾キャノン／パイルバンカー着弾 → 2次元鋼板破壊 → 金属破片散乱</p>
+        <div class="row">
+          <button class="primary" id="btnPhys">TRIGGER [2]</button>
+          <button id="btnPhysRapid">RAPID ×4</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>3. ENV (環境SE)</h2>
+        <p>荒廃巨大構造物・乾燥砂塵の遠景風と低周波構造ノイズ（シームレスループ）</p>
+        <div class="row">
+          <button id="btnEnv">ENV: OFF [3]</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>4. UI (HUD / FCS)</h2>
+        <p>光学リレー＋1480/2220Hz ロックオン捕捉＆FCS 決定テレメトリ音</p>
+        <div class="row">
+          <button class="primary" id="btnUI">TRIGGER [4]</button>
+          <button id="btnUIRapid">LOCK ×5</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom: 14px;">
+      <h2>Stress Test &amp; Real-Time Monitor</h2>
+      <div class="row" style="margin-bottom: 10px;">
+        <button class="primary" id="btnDense">DENSE COMBAT SCENE (Env + Lock + Boost + Impact)</button>
+        <button id="btnStop">STOP ALL [Space]</button>
+        <button id="btnAudit">RUN OFFLINE DSP AUDIT</button>
+        <span style="font-size:12px;color:var(--muted);margin-left:auto;">Master Vol:</span>
+        <input type="range" id="vol" min="0" max="1" step="0.01" value="0.85" />
+        <div class="meter-bar"><div class="meter-fill" id="meterFill"></div></div>
+      </div>
+      <canvas id="scope" width="920" height="110"></canvas>
+    </div>
+
+    <div class="card" style="margin-bottom: 14px;">
+      <h2>Automated Numeric Audit Report <span id="auditBadge"></span></h2>
+      <pre id="auditOut">Press "RUN OFFLINE DSP AUDIT" to evaluate OfflineAudioContext renders (44.1kHz &amp; 48kHz)...</pre>
+    </div>
+
+    <div class="card">
+      <h2>Design Notes (engine.meta)</h2>
+      <pre id="metaOut"></pre>
+    </div>
+  </div>
+
+  <script src="./engine.js"></script>
+  <script>
+    (function () {
+      var ctx = null;
+      var masterGain = null;
+      var analyser = null;
+      var engine = null;
+      var envOn = false;
+      var timers = [];
+
+      function ensureAudio() {
+        if (!ctx) {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          ctx = new AC();
+          masterGain = ctx.createGain();
+          masterGain.gain.value = parseFloat(document.getElementById('vol').value);
+          analyser = ctx.createAnalyser();
+          analyser.fftSize = 1024;
+          masterGain.connect(analyser);
+          analyser.connect(ctx.destination);
+          engine = window.__AC_ENGINES__['se-skilled'].create(ctx, masterGain);
+          document.getElementById('metaOut').textContent =
+            engine.meta.summary + '\n\n' + engine.meta.notes;
+          drawScope();
+        }
+        if (ctx.state === 'suspended') {
+          ctx.resume();
+        }
+      }
+
+      function clearTimers() {
+        while (timers.length) clearTimeout(timers.pop());
+      }
+
+      function fireRapid(id, count, intervalMs) {
+        ensureAudio();
+        for (var i = 0; i < count; i++) {
+          (function (idx) {
+            timers.push(setTimeout(function () { engine.trigger(id); }, idx * intervalMs));
+          })(i);
+        }
+      }
+
+      document.getElementById('btnMech').onclick = function () { ensureAudio(); engine.trigger('mech'); };
+      document.getElementById('btnPhys').onclick = function () { ensureAudio(); engine.trigger('physics'); };
+      document.getElementById('btnUI').onclick = function () { ensureAudio(); engine.trigger('ui'); };
+
+      document.getElementById('btnMechRapid').onclick = function () { fireRapid('mech', 4, 240); };
+      document.getElementById('btnPhysRapid').onclick = function () { fireRapid('physics', 4, 210); };
+      document.getElementById('btnUIRapid').onclick = function () { fireRapid('ui', 5, 130); };
+
+      var btnEnv = document.getElementById('btnEnv');
+      btnEnv.onclick = function () {
+        ensureAudio();
+        envOn = !envOn;
+        engine.setEnv(envOn);
+        btnEnv.textContent = 'ENV: ' + (envOn ? 'ON' : 'OFF') + ' [3]';
+        btnEnv.className = envOn ? 'active' : '';
+      };
+
+      document.getElementById('btnDense').onclick = function () {
+        ensureAudio();
+        clearTimers();
+        if (!envOn) {
+          envOn = true;
+          engine.setEnv(true);
+          btnEnv.textContent = 'ENV: ON [3]';
+          btnEnv.className = 'active';
+        }
+        timers.push(setTimeout(function () { engine.trigger('ui'); }, 150));
+        timers.push(setTimeout(function () { engine.trigger('mech'); }, 340));
+        timers.push(setTimeout(function () { engine.trigger('ui'); }, 620));
+        timers.push(setTimeout(function () { engine.trigger('physics'); }, 820));
+        timers.push(setTimeout(function () { engine.trigger('physics'); }, 1180));
+        timers.push(setTimeout(function () { engine.trigger('ui'); }, 1420));
+      };
+
+      document.getElementById('btnStop').onclick = function () {
+        clearTimers();
+        if (engine) engine.stopAll();
+        envOn = false;
+        btnEnv.textContent = 'ENV: OFF [3]';
+        btnEnv.className = '';
+      };
+
+      document.getElementById('vol').oninput = function (e) {
+        if (masterGain) masterGain.gain.value = parseFloat(e.target.value);
+      };
+
+      window.addEventListener('keydown', function (e) {
+        if (e.key === '1') document.getElementById('btnMech').click();
+        else if (e.key === '2') document.getElementById('btnPhys').click();
+        else if (e.key === '3') document.getElementById('btnEnv').click();
+        else if (e.key === '4') document.getElementById('btnUI').click();
+        else if (e.code === 'Space') { e.preventDefault(); document.getElementById('btnStop').click(); }
+      });
+
+      function drawScope() {
+        var canvas = document.getElementById('scope');
+        var g = canvas.getContext('2d');
+        var timeData = new Float32Array(analyser.fftSize);
+        var freqData = new Uint8Array(analyser.frequencyBinCount);
+        var fill = document.getElementById('meterFill');
+
+        function frame() {
+          requestAnimationFrame(frame);
+          analyser.getFloatTimeDomainData(timeData);
+          analyser.getByteFrequencyData(freqData);
+
+          var peak = 0;
+          for (var i = 0; i < timeData.length; i++) {
+            var a = Math.abs(timeData[i]);
+            if (a > peak) peak = a;
+          }
+          fill.style.width = Math.min(100, peak * 100) + '%';
+          fill.style.background = peak > 0.96 ? '#e04848' : peak > 0.8 ? '#e0a832' : '#3fbf7f';
+
+          g.fillStyle = '#080a0d';
+          g.fillRect(0, 0, canvas.width, canvas.height);
+
+          // Spectrum backdrop
+          g.fillStyle = 'rgba(72, 184, 208, 0.22)';
+          var barW = canvas.width / 128;
+          for (var b = 0; b < 128; b++) {
+            var h = (freqData[b] / 255) * canvas.height;
+            g.fillRect(b * barW, canvas.height - h, barW - 1, h);
+          }
+
+          // Waveform overlay
+          g.strokeStyle = '#e06d24';
+          g.lineWidth = 1.5;
+          g.beginPath();
+          for (var x = 0; x < timeData.length; x++) {
+            var px = (x / timeData.length) * canvas.width;
+            var py = (0.5 - timeData[x] * 0.45) * canvas.height;
+            if (x === 0) g.moveTo(px, py);
+            else g.lineTo(px, py);
+          }
+          g.stroke();
+        }
+        frame();
+      }
+
+      // --- Automated OfflineAudioContext DSP Audit ---
+      function analyzeBuffer(buf, sr) {
+        var ch0 = buf.getChannelData(0);
+        var ch1 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : ch0;
+        var n = ch0.length;
+        var badCount = 0;
+        var peak = 0;
+        var sumSq = 0;
+        var dcL = 0, dcR = 0;
+        var clipped = 0;
+
+        for (var i = 0; i < n; i++) {
+          var l = ch0[i], r = ch1[i];
+          if (!Number.isFinite(l) || !Number.isFinite(r)) { badCount++; continue; }
+          var al = Math.abs(l), ar = Math.abs(r);
+          if (al > peak) peak = al;
+          if (ar > peak) peak = ar;
+          if (al >= 0.999 || ar >= 0.999) clipped++;
+          sumSq += 0.5 * (l * l + r * r);
+          dcL += l;
+          dcR += r;
+        }
+        var rms = Math.sqrt(sumSq / Math.max(1, n));
+        var rmsDb = rms > 1e-9 ? 20 * Math.log10(rms) : -120;
+        var peakDb = peak > 1e-9 ? 20 * Math.log10(peak) : -120;
+        var dc = Math.max(Math.abs(dcL / n), Math.abs(dcR / n));
+
+        // 3-band DFT energy probe (Low <250Hz, Mid 250-2500Hz, High >2500Hz) on loudest 2048-sample window
+        var bestIdx = 0, bestVal = 0;
+        for (var p = 0; p < n; p++) {
+          var v = Math.abs(ch0[p]);
+          if (v > bestVal) { bestVal = v; bestIdx = p; }
+        }
+        var winN = Math.min(2048, n);
+        var start = Math.max(0, Math.min(n - winN, bestIdx - Math.floor(winN * 0.2)));
+        var eLo = 0, eMid = 0, eHi = 0;
+        var bins = [50, 90, 150, 220, 350, 600, 1000, 1500, 2200, 3200, 4800, 7200];
+        for (var bi = 0; bi < bins.length; bi++) {
+          var f = bins[bi];
+          var re = 0, im = 0;
+          var w = (2 * Math.PI * f) / sr;
+          for (var k = 0; k < winN; k++) {
+            var hann = 0.5 - 0.5 * Math.cos((2 * Math.PI * k) / (winN - 1));
+            var s = 0.5 * (ch0[start + k] + ch1[start + k]) * hann;
+            re += s * Math.cos(w * k);
+            im -= s * Math.sin(w * k);
+          }
+          var mag2 = re * re + im * im;
+          if (f < 250) eLo += mag2;
+          else if (f <= 2500) eMid += mag2;
+          else eHi += mag2;
+        }
+        var eTot = Math.max(1e-12, eLo + eMid + eHi);
+
+        return {
+          samples: n,
+          badCount: badCount,
+          peak: +peak.toFixed(4),
+          peakDb: +peakDb.toFixed(2),
+          rmsDb: +rmsDb.toFixed(2),
+          dc: +dc.toFixed(6),
+          clipped: clipped,
+          bandPct: {
+            low: +((eLo / eTot) * 100).toFixed(1),
+            mid: +((eMid / eTot) * 100).toFixed(1),
+            high: +((eHi / eTot) * 100).toFixed(1)
+          }
+        };
+      }
+
+      async function runAuditSuite() {
+        var results = { passed: true, checks: [] };
+        var sampleRates = [48000, 44100];
+
+        for (var si = 0; si < sampleRates.length; si++) {
+          var sr = sampleRates[si];
+          var cases = [
+            { name: 'mech@' + sr, dur: 2.6, fn: function (eng) { eng.trigger('mech'); } },
+            { name: 'physics@' + sr, dur: 3.0, fn: function (eng) { eng.trigger('physics'); } },
+            { name: 'ui@' + sr, dur: 0.6, fn: function (eng) { eng.trigger('ui'); } },
+            { name: 'env_on@' + sr, dur: 3.0, fn: function (eng) { eng.setEnv(true); } },
+            {
+              name: 'dense_stress@' + sr,
+              dur: 2.5,
+              fn: function (eng) {
+                eng.setEnv(true);
+                eng.trigger('mech');
+                eng.trigger('physics');
+                eng.trigger('physics');
+                eng.trigger('ui');
+              }
+            }
+          ];
+
+          for (var ci = 0; ci < cases.length; ci++) {
+            var c = cases[ci];
+            var off = new OfflineAudioContext(2, Math.floor(c.dur * sr), sr);
+            var eng = window.__AC_ENGINES__['se-skilled'].create(off, off.destination);
+            c.fn(eng);
+            var rendered = await off.startRendering();
+            var st = analyzeBuffer(rendered, sr);
+            var ok = st.badCount === 0 && st.clipped === 0 && st.peak > 0.02 && st.peak < 0.99 && st.dc < 0.01;
+            if (!ok) results.passed = false;
+            results.checks.push({ name: c.name, ok: ok, stats: st });
+
+            // Check env raw loop buffer seamless boundary continuity once per sampleRate
+            if (c.name === 'env_on@' + sr && eng._debugBuffers && eng._debugBuffers.env) {
+              var eb = eng._debugBuffers.env;
+              var el = eb.getChannelData(0);
+              var er = eb.getChannelData(1);
+              var jumpL = Math.abs(el[0] - el[el.length - 1]);
+              var jumpR = Math.abs(er[0] - er[er.length - 1]);
+              var maxJump = Math.max(jumpL, jumpR);
+              // Compare against median sample-to-sample step
+              var avgStep = 0;
+              for (var s = 1; s < 4000; s++) avgStep += Math.abs(el[s] - el[s - 1]);
+              avgStep /= 3999;
+              var ratio = maxJump / Math.max(1e-7, avgStep);
+              var loopOk = maxJump < 0.025 && ratio < 4.0;
+              if (!loopOk) results.passed = false;
+              results.checks.push({
+                name: 'env_loop_seam@' + sr,
+                ok: loopOk,
+                stats: { maxJump: +maxJump.toFixed(6), avgStep: +avgStep.toFixed(6), jumpToStepRatio: +ratio.toFixed(2) }
+              });
+            }
+          }
+        }
+        return results;
+      }
+
+      window.__RUN_AUDIT__ = runAuditSuite;
+
+      document.getElementById('btnAudit').onclick = async function () {
+        var out = document.getElementById('auditOut');
+        var badge = document.getElementById('auditBadge');
+        out.textContent = 'Running OfflineAudioContext DSP audit...';
+        try {
+          var res = await runAuditSuite();
+          badge.className = 'badge ' + (res.passed ? 'pass' : 'fail');
+          badge.textContent = res.passed ? 'ALL CHECKS PASSED' : 'ISSUES DETECTED';
+          out.textContent = JSON.stringify(res, null, 2);
+        } catch (err) {
+          badge.className = 'badge fail';
+          badge.textContent = 'ERROR';
+          out.textContent = String(err && err.stack ? err.stack : err);
+        }
+      };
+
+      // Auto-run audit if ?autoaudit=1 is present (used by headless verification)
+      if (location.search.indexOf('autoaudit=1') !== -1) {
+        window.addEventListener('load', async function () {
+          var res = await runAuditSuite();
+          document.getElementById('auditOut').textContent = JSON.stringify(res, null, 2);
+          document.body.setAttribute('data-audit-done', res.passed ? 'PASS' : 'FAIL');
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

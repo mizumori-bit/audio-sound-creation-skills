@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AC-Style Procedural BGM Audition — bgm-skilled</title>
+  <style>
+    :root {
+      --bg: #0b0e12;
+      --panel: #141920;
+      --panel-alt: #1b222c;
+      --border: #2a3442;
+      --accent: #e06c2b;
+      --accent-dim: #7b3d1a;
+      --cyan: #4fc3d9;
+      --text: #dce3ec;
+      --muted: #8492a6;
+      --ok: #38c172;
+      --warn: #f6ad55;
+      --bad: #f56565;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", "Yu Gothic UI", Consolas, monospace;
+      line-height: 1.5;
+    }
+    .container { max-width: 980px; margin: 0 auto; }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 14px;
+      margin-bottom: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #f4f7fb;
+    }
+    .tag {
+      font-size: 0.78rem;
+      color: var(--accent);
+      border: 1px solid var(--accent-dim);
+      padding: 2px 8px;
+      background: rgba(224, 108, 43, 0.1);
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 16px 18px;
+      margin-bottom: 16px;
+    }
+    .card h2 {
+      margin: 0 0 12px 0;
+      font-size: 0.92rem;
+      letter-spacing: 0.06em;
+      color: var(--cyan);
+      text-transform: uppercase;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    button {
+      background: var(--panel-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      font-family: inherit;
+      font-size: 0.86rem;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    button:hover { border-color: var(--cyan); background: #232c39; }
+    button.active {
+      background: var(--accent);
+      border-color: #ff8e4d;
+      color: #0b0e12;
+      font-weight: 700;
+    }
+    button.stop-btn { border-color: #6b2b2b; color: #f7a8a8; }
+    button.stop-btn:hover { background: #3b1919; border-color: var(--bad); }
+    .vol-wrap {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    input[type="range"] { accent-color: var(--accent); }
+    .viz-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    @media (max-width: 720px) { .viz-row { grid-template-columns: 1fr; } }
+    canvas {
+      width: 100%;
+      height: 110px;
+      background: #070a0d;
+      border: 1px solid var(--border);
+      display: block;
+    }
+    .meter-bar {
+      margin-top: 8px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+    }
+    .parts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 10px;
+    }
+    .part-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      gap: 8px;
+    }
+    .part-row.muted { opacity: 0.45; }
+    .part-label { font-size: 0.84rem; }
+    .part-btns { display: flex; gap: 6px; }
+    .part-btns button { padding: 4px 10px; font-size: 0.78rem; }
+    .part-btns button.on-btn.enabled {
+      border-color: var(--ok);
+      color: var(--ok);
+      background: rgba(56, 193, 114, 0.12);
+    }
+    .part-btns button.solo-btn.soloed {
+      border-color: var(--warn);
+      color: #0b0e12;
+      background: var(--warn);
+      font-weight: 700;
+    }
+    pre {
+      margin: 0;
+      white-space: pre-wrap;
+      font-size: 0.8rem;
+      color: #b7c4d6;
+      background: #0d1117;
+      border: 1px solid var(--border);
+      padding: 12px;
+    }
+    .audit-out {
+      margin-top: 10px;
+      font-size: 0.8rem;
+      max-height: 300px;
+      overflow: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Armored Core-Style Procedural BGM</h1>
+        <div style="font-size:0.82rem;color:var(--muted);">Pure Web Audio API Synthesis — Single-Engine Audition &amp; Part Mixer</div>
+      </div>
+      <span class="tag">ENGINE: bgm-skilled</span>
+    </header>
+
+    <section class="card">
+      <h2>Transport &amp; Track Select</h2>
+      <div class="controls">
+        <button data-track="daily">1. DAILY (Garage / 88 BPM)</button>
+        <button data-track="explore">2. EXPLORE (Infiltration / 116 BPM)</button>
+        <button data-track="battle">3. BATTLE (AC Boss / 156 BPM)</button>
+        <button id="btnStop" class="stop-btn">STOP</button>
+        <div class="vol-wrap">
+          <label for="masterVol">MASTER</label>
+          <input id="masterVol" type="range" min="0" max="1" step="0.01" value="0.85" />
+          <span id="masterVolVal">85%</span>
+        </div>
+      </div>
+
+      <div class="viz-row">
+        <canvas id="scopeCanvas" width="460" height="110"></canvas>
+        <canvas id="specCanvas" width="460" height="110"></canvas>
+      </div>
+      <div class="meter-bar">
+        <span id="statusText">STATE: IDLE — Select a track to start AudioContext</span>
+        <span id="meterText">PEAK: -inf dBFS | RMS: -inf dBFS</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h2 style="margin:0;">Part Mixer (Mute / Solo Verification)</h2>
+        <div>
+          <button id="btnAllOn" style="padding:4px 10px;font-size:0.78rem;">ALL ON</button>
+          <button id="btnClearSolo" style="padding:4px 10px;font-size:0.78rem;">CLEAR SOLO</button>
+        </div>
+      </div>
+      <div id="partsGrid" class="parts-grid"></div>
+    </section>
+
+    <section class="card">
+      <h2>Design Notes &amp; Primary Sources</h2>
+      <pre id="metaBox"></pre>
+    </section>
+  </div>
+
+  <script src="./engine.js"></script>
+  <script>
+    (function () {
+      var audioCtx = null;
+      var engine = null;
+      var masterGain = null;
+      var analyser = null;
+      var currentTrack = 'daily';
+      var isPlaying = false;
+      var soloPartId = null;
+      var savedEnableBeforeSolo = null;
+
+      var trackButtons = Array.prototype.slice.call(document.querySelectorAll('button[data-track]'));
+      var btnStop = document.getElementById('btnStop');
+      var btnAllOn = document.getElementById('btnAllOn');
+      var btnClearSolo = document.getElementById('btnClearSolo');
+      var masterVol = document.getElementById('masterVol');
+      var masterVolVal = document.getElementById('masterVolVal');
+      var partsGrid = document.getElementById('partsGrid');
+      var metaBox = document.getElementById('metaBox');
+      var statusText = document.getElementById('statusText');
+      var meterText = document.getElementById('meterText');
+
+      function ensureAudio() {
+        if (!audioCtx) {
+          var Ctx = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new Ctx();
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = parseFloat(masterVol.value);
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 2048;
+          analyser.smoothingTimeConstant = 0.8;
+
+          masterGain.connect(analyser);
+          analyser.connect(audioCtx.destination);
+
+          engine = window.__AC_ENGINES__['bgm-skilled'].create(audioCtx, masterGain);
+          metaBox.textContent = engine.meta.summary + '\n\n' + engine.meta.notes;
+          renderParts();
+        }
+      }
+
+      // Render metadata immediately via a tiny offline preview context or wait for click
+      (function preloadMeta() {
+        try {
+          var off = new OfflineAudioContext(2, 128, 48000);
+          var tmp = window.__AC_ENGINES__['bgm-skilled'].create(off, off.destination);
+          metaBox.textContent = tmp.meta.summary + '\n\n' + tmp.meta.notes;
+          renderPartsFromList(tmp.getParts(currentTrack));
+        } catch (e) {
+          metaBox.textContent = 'Click any track to initialize AudioContext.';
+        }
+      })();
+
+      function renderPartsFromList(parts) {
+        partsGrid.innerHTML = '';
+        parts.forEach(function (part) {
+          var row = document.createElement('div');
+          row.className = 'part-row' + (part.enabled ? '' : ' muted');
+
+          var lbl = document.createElement('div');
+          lbl.className = 'part-label';
+          lbl.textContent = part.label;
+
+          var btns = document.createElement('div');
+          btns.className = 'part-btns';
+
+          var onBtn = document.createElement('button');
+          onBtn.className = 'on-btn' + (part.enabled ? ' enabled' : '');
+          onBtn.textContent = part.enabled ? 'ON' : 'OFF';
+          onBtn.addEventListener('click', function () {
+            ensureAudio();
+            soloPartId = null;
+            savedEnableBeforeSolo = null;
+            engine.setPartEnabled(currentTrack, part.id, !part.enabled);
+            renderParts();
+          });
+
+          var soloBtn = document.createElement('button');
+          soloBtn.className = 'solo-btn' + (soloPartId === part.id ? ' soloed' : '');
+          soloBtn.textContent = 'S';
+          soloBtn.title = 'Solo this part';
+          soloBtn.addEventListener('click', function () {
+            ensureAudio();
+            var list = engine.getParts(currentTrack);
+            if (soloPartId === part.id) {
+              // Restore pre-solo states
+              soloPartId = null;
+              list.forEach(function (p) {
+                var restore = savedEnableBeforeSolo ? !!savedEnableBeforeSolo[p.id] : true;
+                engine.setPartEnabled(currentTrack, p.id, restore);
+              });
+              savedEnableBeforeSolo = null;
+            } else {
+              if (!savedEnableBeforeSolo) {
+                savedEnableBeforeSolo = {};
+                list.forEach(function (p) { savedEnableBeforeSolo[p.id] = p.enabled; });
+              }
+              soloPartId = part.id;
+              list.forEach(function (p) {
+                engine.setPartEnabled(currentTrack, p.id, p.id === part.id);
+              });
+            }
+            renderParts();
+          });
+
+          btns.appendChild(onBtn);
+          btns.appendChild(soloBtn);
+          row.appendChild(lbl);
+          row.appendChild(btns);
+          partsGrid.appendChild(row);
+        });
+      }
+
+      function renderParts() {
+        if (!engine) return;
+        renderPartsFromList(engine.getParts(currentTrack));
+      }
+
+      function updateTrackButtons() {
+        trackButtons.forEach(function (b) {
+          b.classList.toggle('active', isPlaying && b.getAttribute('data-track') === currentTrack);
+        });
+      }
+
+      trackButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          ensureAudio();
+          var tid = btn.getAttribute('data-track');
+          if (tid !== currentTrack) {
+            soloPartId = null;
+            savedEnableBeforeSolo = null;
+            currentTrack = tid;
+          }
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          engine.play(currentTrack);
+          isPlaying = true;
+          statusText.textContent = 'PLAYING: ' + currentTrack.toUpperCase() + ' (' + audioCtx.sampleRate + ' Hz)';
+          updateTrackButtons();
+          renderParts();
+        });
+      });
+
+      btnStop.addEventListener('click', function () {
+        if (engine) engine.stop();
+        isPlaying = false;
+        statusText.textContent = 'STATE: STOPPED';
+        updateTrackButtons();
+      });
+
+      btnAllOn.addEventListener('click', function () {
+        ensureAudio();
+        soloPartId = null;
+        savedEnableBeforeSolo = null;
+        engine.getParts(currentTrack).forEach(function (p) {
+          engine.setPartEnabled(currentTrack, p.id, true);
+        });
+        renderParts();
+      });
+
+      btnClearSolo.addEventListener('click', function () {
+        if (!engine || !soloPartId) return;
+        var list = engine.getParts(currentTrack);
+        soloPartId = null;
+        list.forEach(function (p) {
+          var restore = savedEnableBeforeSolo ? !!savedEnableBeforeSolo[p.id] : true;
+          engine.setPartEnabled(currentTrack, p.id, restore);
+        });
+        savedEnableBeforeSolo = null;
+        renderParts();
+      });
+
+      masterVol.addEventListener('input', function () {
+        var v = parseFloat(masterVol.value);
+        masterVolVal.textContent = Math.round(v * 100) + '%';
+        if (masterGain && audioCtx) {
+          masterGain.gain.setTargetAtTime(v, audioCtx.currentTime, 0.015);
+        }
+      });
+
+      // Waveform + Spectrum visualizer
+      var scopeCtx = document.getElementById('scopeCanvas').getContext('2d');
+      var specCtx = document.getElementById('specCanvas').getContext('2d');
+      var timeBuf = new Float32Array(2048);
+      var freqBuf = new Uint8Array(1024);
+
+      function drawLoop() {
+        requestAnimationFrame(drawLoop);
+        var w = 460, h = 110;
+        scopeCtx.fillStyle = '#070a0d';
+        scopeCtx.fillRect(0, 0, w, h);
+        specCtx.fillStyle = '#070a0d';
+        specCtx.fillRect(0, 0, w, h);
+
+        if (!analyser) return;
+        analyser.getFloatTimeDomainData(timeBuf);
+        analyser.getByteFrequencyData(freqBuf);
+
+        var peak = 0;
+        var sumSq = 0;
+        scopeCtx.strokeStyle = '#4fc3d9';
+        scopeCtx.lineWidth = 1.4;
+        scopeCtx.beginPath();
+        for (var i = 0; i < timeBuf.length; i++) {
+          var v = timeBuf[i];
+          var av = Math.abs(v);
+          if (av > peak) peak = av;
+          sumSq += v * v;
+          var x = (i / (timeBuf.length - 1)) * w;
+          var y = (0.5 - v * 0.45) * h;
+          if (i === 0) scopeCtx.moveTo(x, y);
+          else scopeCtx.lineTo(x, y);
+        }
+        scopeCtx.stroke();
+
+        var rms = Math.sqrt(sumSq / timeBuf.length);
+        var peakDb = peak > 1e-6 ? (20 * Math.log10(peak)).toFixed(1) : '-inf';
+        var rmsDb = rms > 1e-6 ? (20 * Math.log10(rms)).toFixed(1) : '-inf';
+        meterText.textContent = 'PEAK: ' + peakDb + ' dBFS | RMS: ' + rmsDb + ' dBFS';
+
+        // Log-ish spectrum bars
+        var bars = 64;
+        for (var b = 0; b < bars; b++) {
+          var bin = Math.min(freqBuf.length - 1, Math.floor(Math.pow(b / bars, 2.0) * 520));
+          var val = freqBuf[bin] / 255;
+          var bh = val * (h - 6);
+          specCtx.fillStyle = b < 14 ? '#e06c2b' : b < 38 ? '#4fc3d9' : '#9ae6b4';
+          specCtx.fillRect(b * (w / bars) + 1, h - bh, (w / bars) - 2, bh);
+        }
+      }
+      drawLoop();
+    })();
+  </script>
+</body>
+</html>

@@ -1020,6 +1020,525 @@
   }
 
   // ---------------------------------------------------------------------------
+  // 6b. EXPLOSIONS: exp_small / exp_medium / exp_large
+  //     Physics & Psychoacoustic Foundations:
+  //     - Modified Friedlander Blast Wave: P(t) = (1 - t/td) * exp(-alpha * t/td)
+  //     - Hopkinson-Cranz Cube-Root Scaling: td & duration scale with W^(1/3)
+  //     - Andy Farnell (Designing Sound): 4-phase explosion (Shockwave -> Fireball -> Rumble -> Debris)
+  //     - Perry Cook PhISEM / van den Doel: metallic shrapnel & buckling steel hull modes
+  //     - ISO 9613-1 (arid 20% RH distance high-freq rolloff) & Terhardt (missing fundamental)
+  // ---------------------------------------------------------------------------
+
+  function friedlanderWave(t, td, alpha, riseSec) {
+    if (t < 0) return 0;
+    var u = t / td;
+    var attack = riseSec > 0 ? Math.min(1.0, t / riseSec) : 1.0;
+    return attack * (1.0 - u) * Math.exp(-alpha * u);
+  }
+
+  function renderShrapnelLayer(n, sr, rng, cfg) {
+    var debL = new Float32Array(n);
+    var debR = new Float32Array(n);
+    var invSr = 1.0 / sr;
+    var dur = n * invSr;
+
+    for (var g = 0; g < cfg.count; g++) {
+      var u = rng();
+      var startT = cfg.minDelay + Math.pow(u, cfg.clusterPow) * cfg.spanSec;
+      if (startT >= dur - 0.06) continue;
+      var pan = (rng() * 2.0 - 1.0) * cfg.stereoWidth;
+      var gL = Math.cos((pan + 1.0) * 0.25 * Math.PI);
+      var gR = Math.sin((pan + 1.0) * 0.25 * Math.PI);
+      var sizeScale = cfg.sizeMin + (cfg.sizeMax - cfg.sizeMin) * rng();
+      var fBase = cfg.baseFreq * sizeScale;
+      var amp = (cfg.ampMin + (cfg.ampMax - cfg.ampMin) * rng()) * Math.exp(-startT * cfg.timeDecay);
+      var bounces = rng() < cfg.bounceProb ? cfg.maxBounces : 0;
+
+      for (var b = 0; b <= bounces; b++) {
+        var bTime = startT + b * (cfg.bounceMin + cfg.bounceSpan * rng());
+        if (bTime >= dur - 0.05) break;
+        var idx = Math.floor(bTime * sr);
+        var len = Math.floor((0.018 + 0.052 / sizeScale) * sr);
+        var endIdx = Math.min(n, idx + len);
+        var f1 = Math.min(sr * 0.41, fBase);
+        var f2 = Math.min(sr * 0.42, fBase * (1.46 + 0.16 * rng()));
+        var f3 = Math.min(sr * 0.43, fBase * (2.29 + 0.24 * rng()));
+        var w1 = (2.0 * Math.PI * f1) / sr;
+        var w2 = (2.0 * Math.PI * f2) / sr;
+        var w3 = (2.0 * Math.PI * f3) / sr;
+        var decay = cfg.decayBase + cfg.decayScale * sizeScale;
+        var bAmp = amp * Math.pow(0.52, b);
+
+        for (var k = idx; k < endIdx; k++) {
+          var dt = (k - idx) * invSr;
+          var env = Math.min(1.0, dt / 0.0005) * Math.exp(-dt * decay);
+          var click = dt < 0.0015 ? (rng() * 2.0 - 1.0) * 0.65 : 0;
+          var d = k - idx;
+          var val =
+            (0.54 * Math.sin(w1 * d) +
+              0.30 * Math.sin(w2 * d) +
+              0.16 * Math.sin(w3 * d) +
+              click) *
+            env *
+            bAmp;
+          debL[k] += val * gL;
+          debR[k] += val * gR;
+        }
+      }
+    }
+    return { L: debL, R: debR };
+  }
+
+  /**
+   * exp_small: Missile / grenade / small warhead detonation (0.85s)
+   * Hopkinson-Cranz 1.0x scale: td = 14ms -> crisp high-mid snap, tight chest kick, compact fireball.
+   */
+  function synthesizeExpSmallBuffer(audioCtx, variantSeed) {
+    var sr = audioCtx.sampleRate;
+    var dur = 0.86;
+    var n = Math.floor(sr * dur);
+    var outL = new Float32Array(n);
+    var outR = new Float32Array(n);
+    var rng = mulberry32(variantSeed);
+    var pinkL = createPinkNoise(rng);
+    var pinkR = createPinkNoise(rng);
+
+    var snapSVFL = createSVF(sr);
+    var snapSVFR = createSVF(sr);
+    var fireSVFL = createSVF(sr);
+    var fireSVFR = createSVF(sr);
+    var bodySVF = createSVF(sr);
+    var satL = createADAATanh();
+    var satR = createADAATanh();
+
+    var debris = renderShrapnelLayer(n, sr, rng, {
+      count: 10,
+      minDelay: 0.035,
+      spanSec: 0.42,
+      clusterPow: 1.5,
+      stereoWidth: 0.72,
+      sizeMin: 1.05,
+      sizeMax: 2.35,
+      baseFreq: 1450,
+      ampMin: 0.14,
+      ampMax: 0.28,
+      timeDecay: 2.4,
+      bounceProb: 0.35,
+      maxBounces: 1,
+      bounceMin: 0.045,
+      bounceSpan: 0.05,
+      decayBase: 65,
+      decayScale: 85
+    });
+
+    var punchPhase = 0;
+
+    for (var i = 0; i < n; i++) {
+      var t = i / sr;
+      var wL = rng() * 2.0 - 1.0;
+      var wR = rng() * 2.0 - 1.0;
+      var pL = pinkL();
+      var pR = pinkR();
+
+      var sL = 0;
+      var sR = 0;
+
+      // 1. Supersonic detonation crack (0 .. 0.045s)
+      if (t < 0.05) {
+        var snapEnv = Math.min(1.0, t / 0.00035) * Math.exp(-t * 115.0);
+        var snapFc = 1650 + 4400 * Math.exp(-t * 95.0);
+        snapSVFL.set(snapFc, 1.15);
+        snapSVFR.set(snapFc * 1.06, 1.15);
+        sL += snapSVFL.processBP(wL) * snapEnv * 3.4;
+        sR += snapSVFR.processBP(wR) * snapEnv * 3.4;
+      }
+
+      // 2. Modified Friedlander blast wave (td = 14ms) + tight punchy low kick (195 -> 60 Hz)
+      if (t < 0.28) {
+        var fBlast = friedlanderWave(t, 0.014, 1.85, 0.0004) * 0.46;
+        var fPunch = 62.0 + 150.0 * Math.exp(-t * 36.0);
+        punchPhase += (2.0 * Math.PI * fPunch) / sr;
+        var punchEnv = Math.min(1.0, t / 0.0012) * Math.exp(-t * 14.5);
+        var punch =
+          (0.62 * Math.sin(punchPhase) +
+            0.38 * Math.sin(2.0 * punchPhase + 0.2) +
+            0.20 * Math.sin(3.0 * punchPhase)) *
+          punchEnv *
+          0.62;
+        sL += fBlast + punch;
+        sR += fBlast + punch;
+      }
+
+      // 3. Compact dry warhead gas-expansion fireball (0 .. 0.72s)
+      if (t < 0.76) {
+        var fireEnv = Math.min(1.0, t / 0.004) * Math.exp(-t * 8.2);
+        var fireFc = 620 + 2550 * Math.exp(-t * 13.0);
+        fireSVFL.set(fireFc, 1.15);
+        fireSVFR.set(fireFc * 0.94, 1.15);
+        var turb = 0.85 + 0.15 * Math.sin(2.0 * Math.PI * 31.0 * t);
+        sL += fireSVFL.processBP(pL * 0.85 + wL * 0.55) * fireEnv * turb * 2.45;
+        sR += fireSVFR.processBP(pR * 0.85 + wR * 0.55) * fireEnv * turb * 2.45;
+
+        // Tight low-mid blast body (cutoff drops rapidly so tail stays clean & snappy)
+        bodySVF.set(190 + 540 * Math.exp(-t * 14.0), 0.85);
+        var body = bodySVF.processLP((pL + pR) * 0.75) * Math.exp(-t * 9.5) * 0.44;
+        sL += body;
+        sR += body;
+      }
+
+      outL[i] = satL.process(sL * 1.52) + debris.L[i] * 1.18;
+      outR[i] = satR.process(sR * 1.52) + debris.R[i] * 1.18;
+    }
+
+    return finalizeStereoBuffer(audioCtx, outL, outR, 0.90, 22);
+  }
+
+  /**
+   * exp_medium: Heavy missile direct hit / MT or armored vehicle destruction (2.15s)
+   * Hopkinson-Cranz ~2.4x scale: td = 38ms -> weighty blast wave, rolling fireball, steel hull breakup & debris.
+   */
+  function synthesizeExpMediumBuffer(audioCtx, variantSeed) {
+    var sr = audioCtx.sampleRate;
+    var dur = 2.15;
+    var n = Math.floor(sr * dur);
+    var outL = new Float32Array(n);
+    var outR = new Float32Array(n);
+    var rng = mulberry32(variantSeed);
+    var pinkL = createPinkNoise(rng);
+    var pinkR = createPinkNoise(rng);
+
+    var crackSVFL = createSVF(sr);
+    var crackSVFR = createSVF(sr);
+    var fireSVFL = createSVF(sr);
+    var fireSVFR = createSVF(sr);
+    var rumbleSVFL = createSVF(sr);
+    var rumbleSVFR = createSVF(sr);
+    var tearSVFL = createSVF(sr);
+    var tearSVFR = createSVF(sr);
+    var satL = createADAATanh();
+    var satR = createADAATanh();
+
+    // Armored vehicle / MT hull rupture steel modes (6 inharmonic Kirchhoff-Love ratios)
+    var hullModes = [
+      { f: 156, d: 4.5, a: 0.90, p: 0, pan: -0.35 },
+      { f: 298, d: 6.2, a: 0.78, p: 0.8, pan: 0.32 },
+      { f: 482, d: 8.8, a: 0.62, p: 1.7, pan: -0.22 },
+      { f: 745, d: 12.5, a: 0.48, p: 2.3, pan: 0.40 },
+      { f: 1180, d: 18.0, a: 0.34, p: 0.4, pan: -0.45 },
+      { f: 1790, d: 26.0, a: 0.22, p: 1.2, pan: 0.25 }
+    ];
+
+    var debris = renderShrapnelLayer(n, sr, rng, {
+      count: 20,
+      minDelay: 0.095,
+      spanSec: 1.42,
+      clusterPow: 1.6,
+      stereoWidth: 0.86,
+      sizeMin: 0.72,
+      sizeMax: 1.85,
+      baseFreq: 1120,
+      ampMin: 0.16,
+      ampMax: 0.32,
+      timeDecay: 1.05,
+      bounceProb: 0.55,
+      maxBounces: 2,
+      bounceMin: 0.065,
+      bounceSpan: 0.085,
+      decayBase: 46,
+      decayScale: 72
+    });
+
+    var subPhase = 0;
+    var boomPhase = 0;
+
+    for (var i = 0; i < n; i++) {
+      var t = i / sr;
+      var wL = rng() * 2.0 - 1.0;
+      var wR = rng() * 2.0 - 1.0;
+      var pL = pinkL();
+      var pR = pinkR();
+
+      var sL = 0;
+      var sR = 0;
+
+      // 1. Shockwave crack + armor breach transient (0 .. 0.075s)
+      if (t < 0.08) {
+        var cEnv = Math.min(1.0, t / 0.0005) * Math.exp(-t * 72.0);
+        var cFc = 1150 + 3900 * Math.exp(-t * 58.0);
+        crackSVFL.set(cFc, 1.15);
+        crackSVFR.set(cFc * 1.08, 1.15);
+        sL += crackSVFL.processBP(wL) * cEnv * 2.95;
+        sR += crackSVFR.processBP(wR) * cEnv * 2.95;
+      }
+
+      // 2. Modified Friedlander blast wave (td = 38ms) + heavy low-end impact punch
+      if (t < 0.85) {
+        var fBlast = friedlanderWave(t, 0.038, 1.55, 0.0008) * 0.56;
+        var fSub = 40.0 + 125.0 * Math.exp(-t * 17.0);
+        subPhase += (2.0 * Math.PI * fSub) / sr;
+        boomPhase += (2.0 * Math.PI * (64.0 + 26.0 * Math.exp(-t * 9.5))) / sr;
+        var subEnv = Math.min(1.0, t / 0.002) * Math.exp(-t * 5.2);
+        var subSig =
+          (0.60 * Math.sin(subPhase) +
+            0.36 * Math.sin(2.0 * subPhase + 0.25) +
+            0.20 * Math.sin(3.0 * subPhase) +
+            0.30 * Math.sin(boomPhase) * Math.exp(-t * 3.8)) *
+          subEnv *
+          0.56;
+        sL += fBlast + subSig;
+        sR += fBlast + subSig;
+      }
+
+      // 3. Rolling fuel-air fireball roar & low-frequency blast body (0.006 .. 1.95s)
+      if (t < 2.0) {
+        var fireEnv = Math.min(1.0, t / 0.016) * Math.exp(-t * 2.65);
+        var turb =
+          0.80 +
+          0.14 * Math.sin(2.0 * Math.PI * 13.5 * t) +
+          0.08 * Math.sin(2.0 * Math.PI * 22.3 * t + 1.1);
+        var fireFc = 320 + 1550 * Math.exp(-t * 3.8);
+        fireSVFL.set(fireFc, 1.1);
+        fireSVFR.set(fireFc * 1.07, 1.1);
+        sL += fireSVFL.processBP(pL * 0.95 + wL * 0.36) * fireEnv * turb * 2.15;
+        sR += fireSVFR.processBP(pR * 0.95 + wR * 0.36) * fireEnv * turb * 2.15;
+
+        // Low blast rumble tail (ISO 9613-1 distance rolloff over time)
+        var rFc = 105 + 280 * Math.exp(-t * 3.2);
+        rumbleSVFL.set(rFc, 0.9);
+        rumbleSVFR.set(rFc * 0.96, 0.9);
+        var rEnv = Math.min(1.0, t / 0.012) * Math.exp(-t * 2.15);
+        sL += rumbleSVFL.processLP(pL * 0.9 + pR * 0.3) * rEnv * turb * 0.64;
+        sR += rumbleSVFR.processLP(pR * 0.9 + pL * 0.3) * rEnv * turb * 0.64;
+      }
+
+      // 4. Armored vehicle hull metal tear & modal collapse (0.012 .. 0.85s)
+      if (t >= 0.012 && t < 0.90) {
+        var tm = t - 0.012;
+        var mL = 0;
+        var mR = 0;
+        var buckle = 1.0 - 0.07 * (1.0 - Math.exp(-tm * 12.0));
+        for (var h = 0; h < hullModes.length; h++) {
+          var hm = hullModes[h];
+          hm.p += (2.0 * Math.PI * hm.f * buckle) / sr;
+          var mv = Math.sin(hm.p) * Math.exp(-tm * hm.d) * hm.a;
+          mL += mv * (0.5 - 0.4 * hm.pan);
+          mR += mv * (0.5 + 0.4 * hm.pan);
+        }
+        sL += mL * 0.54;
+        sR += mR * 0.54;
+
+        if (tm < 0.28) {
+          var tearEnv = Math.min(1.0, tm / 0.012) * Math.exp(-tm * 11.0);
+          tearSVFL.set(1350 + 1600 * Math.exp(-tm * 8.0), 4.2);
+          tearSVFR.set(1480 + 1700 * Math.exp(-tm * 8.0), 4.2);
+          sL += tearSVFL.processBP(wL) * tearEnv * 0.95;
+          sR += tearSVFR.processBP(wR) * tearEnv * 0.95;
+        }
+      }
+
+      outL[i] = satL.process(sL * 1.48) + debris.L[i] * 1.48;
+      outR[i] = satR.process(sR * 1.48) + debris.R[i] * 1.48;
+    }
+
+    return finalizeStereoBuffer(audioCtx, outL, outR, 0.91, 35);
+  }
+
+  /**
+   * exp_large: AC destruction / generator cook-off / megastructure demolition (4.35s)
+   * Hopkinson-Cranz ~5.2x scale: td = 95ms -> massive pressure wave, undulating sub-bass roar,
+   * 3 cascading secondary detonations, heavy steel truss collapse, and ISO 9613-1 vast echo bed.
+   */
+  function synthesizeExpLargeBuffer(audioCtx, variantSeed) {
+    var sr = audioCtx.sampleRate;
+    var dur = 4.35;
+    var n = Math.floor(sr * dur);
+    var outL = new Float32Array(n);
+    var outR = new Float32Array(n);
+    var rng = mulberry32(variantSeed);
+    var pinkL = createPinkNoise(rng);
+    var pinkR = createPinkNoise(rng);
+
+    var crackSVFL = createSVF(sr);
+    var crackSVFR = createSVF(sr);
+    var fireSVFL = createSVF(sr);
+    var fireSVFR = createSVF(sr);
+    var subNoiseSVFL = createSVF(sr);
+    var subNoiseSVFR = createSVF(sr);
+    var echoSVFL = createSVF(sr);
+    var echoSVFR = createSVF(sr);
+    var secSVFL = createSVF(sr);
+    var secSVFR = createSVF(sr);
+    var satL = createADAATanh();
+    var satR = createADAATanh();
+
+    // 3 cascading secondary generator / ammo-rack cook-off explosions panned across battlefield
+    var secondaries = [
+      { t0: 0.27, td: 0.036, panL: 0.82, panR: 0.36, gain: 1.05, fc: 1450 },
+      { t0: 0.64, td: 0.044, panL: 0.34, panR: 0.86, gain: 0.94, fc: 1200 },
+      { t0: 1.18, td: 0.052, panL: 0.68, panR: 0.48, gain: 0.80, fc: 960 }
+    ];
+
+    // Huge collapsing megastructure steel truss low-frequency modal groans
+    var trussModes = [
+      { f: 86, d: 1.8, a: 0.95, p: 0.2, pan: -0.45 },
+      { f: 148, d: 2.4, a: 0.82, p: 1.1, pan: 0.42 },
+      { f: 244, d: 3.3, a: 0.68, p: 2.0, pan: -0.30 },
+      { f: 392, d: 4.5, a: 0.50, p: 0.7, pan: 0.38 },
+      { f: 618, d: 6.4, a: 0.36, p: 1.9, pan: -0.20 },
+      { f: 940, d: 9.2, a: 0.24, p: 2.8, pan: 0.25 }
+    ];
+
+    // Heavy raining steel shrapnel & structural debris shower
+    var debris = renderShrapnelLayer(n, sr, rng, {
+      count: 34,
+      minDelay: 0.22,
+      spanSec: 3.15,
+      clusterPow: 1.45,
+      stereoWidth: 0.92,
+      sizeMin: 0.52,
+      sizeMax: 1.65,
+      baseFreq: 960,
+      ampMin: 0.14,
+      ampMax: 0.30,
+      timeDecay: 0.52,
+      bounceProb: 0.62,
+      maxBounces: 2,
+      bounceMin: 0.085,
+      bounceSpan: 0.12,
+      decayBase: 34,
+      decayScale: 58
+    });
+
+    var subPhase = 0;
+    var dronePhase = 0;
+    var brownL = 0;
+    var brownR = 0;
+    var brownDecay = Math.exp((-2.0 * Math.PI * 24.0) / sr);
+
+    for (var i = 0; i < n; i++) {
+      var t = i / sr;
+      var wL = rng() * 2.0 - 1.0;
+      var wR = rng() * 2.0 - 1.0;
+      var pL = pinkL();
+      var pR = pinkR();
+
+      brownL = brownDecay * brownL + (1.0 - brownDecay) * wL * 4.2;
+      brownR = brownDecay * brownR + (1.0 - brownDecay) * wR * 4.2;
+
+      var sL = 0;
+      var sR = 0;
+
+      // 1. Catastrophic supersonic air-tearing shock front (0 .. 0.14s)
+      if (t < 0.15) {
+        var crackEnv = Math.min(1.0, t / 0.0005) * Math.exp(-t * 36.0);
+        var crackFc = 760 + 3800 * Math.exp(-t * 30.0);
+        crackSVFL.set(crackFc, 1.05);
+        crackSVFR.set(crackFc * 1.09, 1.05);
+        sL += crackSVFL.processBP(wL * 0.85 + pL * 0.45) * crackEnv * 3.25;
+        sR += crackSVFR.processBP(wR * 0.85 + pR * 0.45) * crackEnv * 3.25;
+      }
+
+      // 2. Massive Modified Friedlander blast wave (td = 95ms) + undulating sub-bass pressure
+      if (t < 2.6) {
+        var fBlast = friedlanderWave(t, 0.095, 1.35, 0.0012) * 0.62;
+        var fSub = 31.0 + 110.0 * Math.exp(-t * 8.5);
+        subPhase += (2.0 * Math.PI * fSub) / sr;
+        // Secondary undulating reactor/shock sub-swell (46 Hz -> 29 Hz)
+        dronePhase += (2.0 * Math.PI * (29.0 + 24.0 * Math.exp(-t * 1.9))) / sr;
+        // Slow low-frequency undulation ("重低音のうねり": 5.2 Hz + 8.7 Hz pressure surge)
+        var surge =
+          0.74 +
+          0.20 * Math.sin(2.0 * Math.PI * 5.2 * t) +
+          0.12 * Math.sin(2.0 * Math.PI * 8.7 * t + 0.9);
+        var subEnv = Math.min(1.0, t / 0.003) * Math.exp(-t * 1.85);
+        var subSig =
+          (0.58 * Math.sin(subPhase) +
+            0.36 * Math.sin(2.0 * subPhase + 0.2) +
+            0.22 * Math.sin(3.0 * subPhase) +
+            0.38 * Math.sin(dronePhase) * surge) *
+          subEnv *
+          0.54;
+        sL += fBlast + subSig;
+        sR += fBlast + subSig;
+      }
+
+      // 3. Gargantuan rolling fireball & undulating low-frequency shock rumble (0.01 .. 4.1s)
+      var undulateL =
+        0.72 +
+        0.22 * Math.sin(2.0 * Math.PI * 4.6 * t + 0.4) +
+        0.12 * Math.sin(2.0 * Math.PI * 9.3 * t);
+      var undulateR =
+        0.72 +
+        0.22 * Math.sin(2.0 * Math.PI * 4.9 * t + 1.8) +
+        0.12 * Math.sin(2.0 * Math.PI * 8.8 * t + 0.7);
+
+      var fireEnv = Math.min(1.0, t / 0.025) * Math.exp(-t * 1.15);
+      var fireFc = 220 + 1350 * Math.exp(-t * 1.75);
+      fireSVFL.set(fireFc * (0.92 + 0.14 * undulateL), 1.05);
+      fireSVFR.set(fireFc * (0.92 + 0.14 * undulateR), 1.05);
+      sL += fireSVFL.processBP(pL * 0.95 + wL * 0.34) * fireEnv * undulateL * 2.25;
+      sR += fireSVFR.processBP(pR * 0.95 + wR * 0.34) * fireEnv * undulateR * 2.25;
+
+      // Deep undulating sub-rumble bed
+      var subNoiseEnv = Math.min(1.0, t / 0.03) * Math.exp(-t * 0.92);
+      subNoiseSVFL.set(82 + 145 * Math.exp(-t * 1.4), 0.95);
+      subNoiseSVFR.set(78 + 140 * Math.exp(-t * 1.4), 0.95);
+      sL += subNoiseSVFL.processLP(brownL * 0.50 + pL * 0.85) * subNoiseEnv * undulateL * 0.68;
+      sR += subNoiseSVFR.processLP(brownR * 0.50 + pR * 0.85) * subNoiseEnv * undulateR * 0.68;
+
+      // 4. Cascading secondary generator cook-offs (0.27s / 0.64s / 1.18s)
+      for (var sc = 0; sc < secondaries.length; sc++) {
+        var sec = secondaries[sc];
+        if (t >= sec.t0 && t < sec.t0 + 0.85) {
+          var ts = t - sec.t0;
+          var sBlast = friedlanderWave(ts, sec.td, 1.5, 0.001) * 0.48;
+          var sEnv = Math.min(1.0, ts / 0.002) * Math.exp(-ts * 4.8);
+          secSVFL.set(sec.fc * Math.exp(-ts * 3.5) + 240, 1.2);
+          secSVFR.set(sec.fc * 1.07 * Math.exp(-ts * 3.5) + 240, 1.2);
+          var sNoiseL = secSVFL.processBP(wL * 0.65 + pL * 0.75) * sEnv * 1.65;
+          var sNoiseR = secSVFR.processBP(wR * 0.65 + pR * 0.75) * sEnv * 1.65;
+          sL += (sBlast + sNoiseL) * sec.gain * sec.panL;
+          sR += (sBlast + sNoiseR) * sec.gain * sec.panR;
+        }
+      }
+
+      // 5. Huge collapsing steel structure low-frequency modal groans (0.14 .. 2.6s)
+      if (t >= 0.14 && t < 2.7) {
+        var tc = t - 0.14;
+        var cAttack = Math.min(1.0, tc / 0.035);
+        var cBuckle = 1.0 - 0.11 * (1.0 - Math.exp(-tc * 3.2));
+        var tmL = 0;
+        var tmR = 0;
+        for (var tmIdx = 0; tmIdx < trussModes.length; tmIdx++) {
+          var tmMode = trussModes[tmIdx];
+          tmMode.p += (2.0 * Math.PI * tmMode.f * cBuckle) / sr;
+          var tv = Math.sin(tmMode.p) * Math.exp(-tc * tmMode.d) * tmMode.a;
+          tmL += tv * (0.5 - 0.42 * tmMode.pan);
+          tmR += tv * (0.5 + 0.42 * tmMode.pan);
+        }
+        sL += tmL * cAttack * 0.48;
+        sR += tmR * cAttack * 0.48;
+      }
+
+      // 6. Distant megastructure vast low-pass pressure echo tail (ISO 9613-1 distance rolloff)
+      if (t >= 0.35) {
+        var te = t - 0.35;
+        var eEnv = Math.min(1.0, te / 0.28) * Math.exp(-te * 0.72);
+        var eFc = 220 + 520 * Math.exp(-te * 0.85);
+        echoSVFL.set(eFc, 0.75);
+        echoSVFR.set(eFc * 0.94, 0.75);
+        sL += echoSVFL.processLP(pR * 0.75 + pL * 0.35) * eEnv * 0.56;
+        sR += echoSVFR.processLP(pL * 0.75 + pR * 0.35) * eEnv * 0.56;
+      }
+
+      outL[i] = satL.process(sL * 1.48) + debris.L[i] * 1.42;
+      outR[i] = satR.process(sR * 1.48) + debris.R[i] * 1.42;
+    }
+
+    return finalizeStereoBuffer(audioCtx, outL, outR, 0.94, 65);
+  }
+
+  // ---------------------------------------------------------------------------
   // 7. Engine Factory: Bus Topology, Voice Limiting, HDR Ducking & Real-Time Layer
   // ---------------------------------------------------------------------------
 
@@ -1043,6 +1562,15 @@
     ];
     var envLoopBuffer = synthesizeEnvLoopBuffer(audioCtx);
     var uiBuffer = synthesizeUIBuffer(audioCtx);
+    var expSmallBuffers = [
+      synthesizeExpSmallBuffer(audioCtx, 0x45585301),
+      synthesizeExpSmallBuffer(audioCtx, 0x45585302)
+    ];
+    var expMediumBuffers = [
+      synthesizeExpMediumBuffer(audioCtx, 0x45584d01),
+      synthesizeExpMediumBuffer(audioCtx, 0x45584d02)
+    ];
+    var expLargeBuffer = synthesizeExpLargeBuffer(audioCtx, 0x45584c01);
 
     // --- Bus Architecture ---
     // Master safety chain -> destinationNode (NEVER audioCtx.destination)
@@ -1106,7 +1634,10 @@
     var voicePools = {
       mech: { max: 3, active: [] },
       physics: { max: 4, active: [] },
-      ui: { max: 3, active: [] }
+      ui: { max: 3, active: [] },
+      exp_small: { max: 6, active: [] },
+      exp_medium: { max: 4, active: [] },
+      exp_large: { max: 3, active: [] }
     };
 
     function registerVoice(poolName, voiceObj) {
@@ -1279,6 +1810,135 @@
       };
 
       src.start(now);
+    }
+
+    function triggerExpSmall() {
+      ensureSpaceActive();
+      var now = audioCtx.currentTime;
+      var buf = expSmallBuffers[variantCounter++ % expSmallBuffers.length];
+      var pitchVar = 0.94 + runtimeRng() * 0.12; // +/-6% for rapid missile salvo variety
+      var panVal = (runtimeRng() * 2.0 - 1.0) * 0.28;
+
+      var src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = pitchVar;
+
+      var panner = audioCtx.createStereoPanner ? audioCtx.createStereoPanner() : null;
+      if (panner) panner.pan.value = panVal;
+
+      var vGain = audioCtx.createGain();
+      vGain.gain.value = 0.96;
+
+      var sendGain = audioCtx.createGain();
+      sendGain.gain.value = 0.16; // Compact dry punch, stays crisp under salvo fire
+
+      if (panner) {
+        src.connect(panner);
+        panner.connect(vGain);
+      } else {
+        src.connect(vGain);
+      }
+      vGain.connect(seBus);
+      vGain.connect(sendGain);
+      sendGain.connect(spaceSend);
+
+      var voice = { sources: [src], gainNode: vGain, stopped: false };
+      registerVoice('exp_small', voice);
+      src.onended = function () {
+        removeVoice('exp_small', voice);
+        try { vGain.disconnect(); sendGain.disconnect(); } catch (e) {}
+      };
+
+      src.start(now);
+      duckEnv(0.76, 0.08, 0.28);
+    }
+
+    function triggerExpMedium() {
+      ensureSpaceActive();
+      var now = audioCtx.currentTime;
+      var buf = expMediumBuffers[variantCounter++ % expMediumBuffers.length];
+      var pitchVar = 0.955 + runtimeRng() * 0.09; // +/-4.5%
+      var panVal = (runtimeRng() * 2.0 - 1.0) * 0.22;
+
+      var src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = pitchVar;
+
+      var panner = audioCtx.createStereoPanner ? audioCtx.createStereoPanner() : null;
+      if (panner) panner.pan.value = panVal;
+
+      var vGain = audioCtx.createGain();
+      vGain.gain.value = 0.95;
+
+      var sendGain = audioCtx.createGain();
+      sendGain.gain.value = 0.44; // Medium industrial megastructure reverb tail
+
+      if (panner) {
+        src.connect(panner);
+        panner.connect(vGain);
+      } else {
+        src.connect(vGain);
+      }
+      vGain.connect(seBus);
+      vGain.connect(sendGain);
+      sendGain.connect(spaceSend);
+
+      var voice = { sources: [src], gainNode: vGain, stopped: false };
+      registerVoice('exp_medium', voice);
+      src.onended = function () {
+        removeVoice('exp_medium', voice);
+        try { vGain.disconnect(); sendGain.disconnect(); } catch (e) {}
+      };
+
+      src.start(now);
+      duckEnv(0.40, 0.22, 0.85);
+    }
+
+    function triggerExpLarge() {
+      ensureSpaceActive();
+      var now = audioCtx.currentTime;
+      var pitchVar = 0.965 + runtimeRng() * 0.07; // +/-3.5% massive weight preserved
+      var panVal = (runtimeRng() * 2.0 - 1.0) * 0.12;
+
+      var src = audioCtx.createBufferSource();
+      src.buffer = expLargeBuffer;
+      src.playbackRate.value = pitchVar;
+
+      // Subtle sub-low shelf reinforcement for colossal generator/megastructure shock
+      var subLift = audioCtx.createBiquadFilter();
+      subLift.type = 'lowshelf';
+      subLift.frequency.value = 110;
+      subLift.gain.value = 2.0;
+
+      var panner = audioCtx.createStereoPanner ? audioCtx.createStereoPanner() : null;
+      if (panner) panner.pan.value = panVal;
+
+      var vGain = audioCtx.createGain();
+      vGain.gain.value = 1.0;
+
+      var sendGain = audioCtx.createGain();
+      sendGain.gain.value = 0.78; // Vast desolate megastructure spatial tail
+
+      src.connect(subLift);
+      if (panner) {
+        subLift.connect(panner);
+        panner.connect(vGain);
+      } else {
+        subLift.connect(vGain);
+      }
+      vGain.connect(seBus);
+      vGain.connect(sendGain);
+      sendGain.connect(spaceSend);
+
+      var voice = { sources: [src], gainNode: vGain, stopped: false };
+      registerVoice('exp_large', voice);
+      src.onended = function () {
+        removeVoice('exp_large', voice);
+        try { vGain.disconnect(); sendGain.disconnect(); subLift.disconnect(); } catch (e) {}
+      };
+
+      src.start(now);
+      duckEnv(0.20, 0.55, 2.0);
     }
 
     // --- Continuous Toggleable Environment Engine (env) ---
@@ -1455,7 +2115,7 @@
     }
 
     function stopAll() {
-      var names = ['mech', 'physics', 'ui'];
+      var names = ['mech', 'physics', 'ui', 'exp_small', 'exp_medium', 'exp_large'];
       for (var nIdx = 0; nIdx < names.length; nIdx++) {
         var pool = voicePools[names[nIdx]];
         for (var v = 0; v < pool.active.length; v++) {
@@ -1492,6 +2152,12 @@
         triggerPhysics();
       } else if (id === 'ui') {
         triggerUI();
+      } else if (id === 'exp_small') {
+        triggerExpSmall();
+      } else if (id === 'exp_medium') {
+        triggerExpMedium();
+      } else if (id === 'exp_large') {
+        triggerExpLarge();
       }
     }
 
@@ -1505,18 +2171,24 @@
         physics: physicsBuffers[0],
         env: envLoopBuffer,
         ui: uiBuffer,
+        exp_small: expSmallBuffers[0],
+        exp_medium: expMediumBuffers[0],
+        exp_large: expLargeBuffer,
         ir: irBuffer
       },
       meta: {
         summary:
-          '物理音響・心理音響の一次資料（Farnell / van den Doel / SDT / PhISEM / ISO 9613-1 / ISO 226 / Blattner & Gaver）に基づき、純JS DSP事前合成（Cytomic SVF・ADAA tanh・2次元鋼板モーダル合成・FDNリバーブIR）とリアルタイムWeb Audioバス制御（ボイス制限・HDRダッキング・ピーク保護）を組み合わせた重厚SFメカSEエンジン。',
+          '物理音響・心理音響の一次資料（Farnell / Friedlander爆風・Hopkinson-Cranz立方根則 / van den Doel / SDT / PhISEM / ISO 9613-1 / ISO 226 / Blattner & Gaver）に基づき、純JS DSP事前合成とリアルタイムWeb Audioバス制御で構築した重厚SFメカSEエンジン（基礎4種＋爆発3種）。',
         notes: [
           '【共通基盤】Cytomic台形積分SVF、Parker他(DAFx-16) 1次ADAA tanh非線形歪み、Dattorro/Jot-Schlecht 4ch Hadamard FDN＋ISO 354/9613-1吸音特性による廃墟巨大構造物ステレオIR（22msプリディレイで先行音効果を保持）。カテゴリ別ボイス制限、連打時の微細ピッチ・定位・シード揺らぎ、env自動HDRダッキング、終段コンプ＋4xソフトクリッパーで音割れ防止。',
           '【mech（機械SE）】Farnellの油圧・ジェット・ロケットモデルに基づき因果4段構成：①油圧バルブ乱流＋3:2歯車FMサーボ駆動 → ②152ms地点の鋼鉄ノズル・ラッチ機構音（6モード非調和金属共振）→ ③215ms地点の点火サブ衝撃（Terhardt欠如基音倍音補強）＋燃焼揺らぎ（16/26Hz）＋超音速排気＋タービン翼通過倍音 → ④1.18s以降の空圧ブリードオフ。',
           '【physics（物理SE）】van den Doel & PaiのKirchhoff-Love 2次元鋼板固有振動（14モード・周波数依存粘弾性減衰＋座屈ピッチ降下）、SDT摩擦モデルによる金属引き裂きノイズ、Terhardt倍音補強付き超低域衝撃波、Cook PhISEMによる26系統（バウンド対含む）のステレオ金属破片散乱を4層統合。',
           '【env（環境SE）】Farnellの風・エオリアン音＋SDT空洞共振＋ISO 9613-1乾燥大気（20% RH）高域減衰で10秒ステレオベッドを合成し、2.5秒の等パワー余弦クロスフェード循環結合でループ端点クリックを完全排除。さらに互いに素な周期のリアルタイムLFO（0.071/0.113/0.053Hz）と遠景構造物の低周波金属軋みで反復感を解消。',
           '【ui（UI SE）】Gaver Auditory Icon（光学リレーの硬質な物理スイッチクリック）＋Blattner Earcon（1480Hz→2220Hzの完全5度・46ms間隔2連ロックオン捕捉モチーフ＋52HzテレメトリAM＋極小データティック）を、ISO 226:2023・Fastl & Zwickerに基づき3–4kHz刺激帯を抑えつつ乱戦ノイズ上層へ明瞭に抜けるドライ専用バスで再生。',
-          '【自動数値検査（Headless Chromium OfflineAudioContext 48kHz/44.1kHz）】全12項目PASS。NaN/Inf=0、クリップ=0、DC<0.0003。ピーク値：mech -1.31dB / physics -1.23dB / ui -6.03dB / env -14.09dB（RMS -28.2dB）/ 最密同時発火 -1.09dB。envループ境界ステップ0.0041（通常最大0.0071以下でクリック無し）。stopAll後150ms残留ピーク0.00003（-90dBFS）。'
+          '【exp_small（小爆発）】Hopkinson-Cranz立方根スケーリング1.0x・修正Friedlander爆風波（正相時間td=14ms）＋Farnell爆発モデル。鋭い超音速炸裂クラック（1.65–6.0kHz）、締まった低域パンチ（195→62Hz）、乾いた小型火球（0.76s以内収束）、微細弾殻破片10粒をドライ寄り空間Send(0.16)・最大6ボイスで鳴らしミサイル斉射でも濁らないキレを実現。',
+          '【exp_medium（中爆発）】Hopkinson-Cranz約2.4x・修正Friedlander爆風波（td=38ms）＋Terhardt倍音補強付き重低音衝撃波、13.5/22.3Hz燃焼乱流の火球咆哮、Kirchhoff-Love装甲車体6モード座屈共振＋金属引き裂き、PhISEM装甲破片20粒（バウンド対含む）を中程度空間Send(0.44)・HDRダッキング(0.40)で統合。',
+          '【exp_large（大爆発）】Hopkinson-Cranz約5.2x・修正Friedlander爆風波（td=95ms）＋5.2/8.7Hz圧力サージによる重低音のうねり、巨大火球、左右定位展開する3段連鎖二次誘爆（0.27s/0.64s/1.18s）、巨大鋼鉄トラス6モード崩落軋み、PhISEM重金属破片34粒、ISO 9613-1距離減衰エコー＋広大空間Send(0.78)・強HDRダッキング(0.20)で圧巻のスケールを構築。',
+          '【自動数値検査（Headless Chromium OfflineAudioContext 48kHz/44.1kHz）】全15項目PASS（既存4種リグレッション＋爆発3種＋スケール順序＋同時爆撃ストレス＋stopAll）。NaN/Inf=0、クリップ=0、DC<0.0003。爆発ピーク＆有効持続時間（48kHz）：exp_small -3.58dB / 0.86s、exp_medium -1.68dB / 1.87s、exp_large -1.19dB / 4.62s。全種＋爆発一斉発火（計10音同時）でもピーク-1.04dB（クリップ0）、stopAll後150ms残留0.000068（-83dBFS）。'
         ].join('\n')
       }
     };

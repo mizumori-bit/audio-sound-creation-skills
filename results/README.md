@@ -7,7 +7,7 @@
 1. [index.html](./index.html) をブラウザ（Chrome / Edge 等）で直接開きます（`file://` 直開き対応・外部ライブラリ／外部音声ファイル不使用）。
 2. デフォルトでは **Blind Mode** で起動し、SE ペア・BGM ペアそれぞれランダムに `A / B` にシャッフルされています。
 3. 以下の機能で先入観なく聴き比べができます：
-   - **SE 4種**（`mech` / `physics` / `env` / `ui`）：単発、連打（×4〜5）、A→B 交互ワンクリック比較、最密同時発火テスト
+   - **SE 7種**（`mech` / `physics` / `env` / `ui` / `exp_small` / `exp_medium` / `exp_large`）：単発、連打・斉射、A→B 交互ワンクリック比較、最密同時発火テスト
    - **BGM 3種**（`daily` / `explore` / `battle`）：シームレス A↔B 切替、パート別 ON/OFF・ソロ（`S`）切替、SE との同時再生
    - **リアルタイム表示**：波形・FFT スペクトラム・Peak / RMS dBFS メーター、候補別ゲイン調整（音量揃え）
 4. 聴き終えたら **「種明かし (Reveal)」** ボタンを押すと、A / B の正体（Baseline vs Skilled）と各エンジンの設計メモ・単体ページリンクが表示されます。
@@ -24,10 +24,10 @@
 results/
 ├── index.html               # ブラインド A/B 比較試聴ページ
 ├── README.md                # 本ドキュメント
-├── se-baseline/             # SE 4種（スキルなし）
+├── se-baseline/             # SE 7種（スキルなし）
 │   ├── engine.js
 │   └── index.html
-├── se-skilled/              # SE 4種（スキルあり）
+├── se-skilled/              # SE 7種（スキルあり）
 │   ├── engine.js
 │   └── index.html
 ├── bgm-baseline/            # BGM 3種（スキルなし）

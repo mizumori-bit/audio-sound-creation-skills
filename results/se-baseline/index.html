@@ -133,6 +133,18 @@
         <span class="btn-id">04 / ENV [OFF]</span>
         <span class="btn-label">荒廃構造物・砂塵の風（ループ）</span>
       </button>
+      <button id="btn-exp-small">
+        <span class="btn-id">05 / EXP_SMALL</span>
+        <span class="btn-label">小爆発（ミサイル・小型弾頭）</span>
+      </button>
+      <button id="btn-exp-medium">
+        <span class="btn-id">06 / EXP_MEDIUM</span>
+        <span class="btn-label">中爆発（大型弾・MT撃破）</span>
+      </button>
+      <button id="btn-exp-large" style="grid-column: span 2;">
+        <span class="btn-id">07 / EXP_LARGE</span>
+        <span class="btn-label">大爆発（AC撃破・ジェネレーター誘爆・施設爆破）</span>
+      </button>
     </div>
 
     <div class="controls">
@@ -177,6 +189,15 @@
       });
       document.getElementById('btn-ui').addEventListener('click', function () {
         ensureEngine().trigger('ui');
+      });
+      document.getElementById('btn-exp-small').addEventListener('click', function () {
+        ensureEngine().trigger('exp_small');
+      });
+      document.getElementById('btn-exp-medium').addEventListener('click', function () {
+        ensureEngine().trigger('exp_medium');
+      });
+      document.getElementById('btn-exp-large').addEventListener('click', function () {
+        ensureEngine().trigger('exp_large');
       });
       btnEnv.addEventListener('click', function () {
         envOn = !envOn;

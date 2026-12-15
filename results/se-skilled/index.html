@@ -154,6 +154,32 @@
           <button id="btnUIRapid">LOCK ×5</button>
         </div>
       </div>
+
+      <div class="card">
+        <h2>5. EXP SMALL (小爆発)</h2>
+        <p>ミサイル／グレネード炸裂（td=14ms 鋭くコンパクトな炸裂、斉射対応）</p>
+        <div class="row">
+          <button class="primary" id="btnExpS">TRIGGER [5]</button>
+          <button id="btnExpSRapid">SALVO ×6</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>6. EXP MEDIUM (中爆発)</h2>
+        <p>大型ミサイル直撃／MT・装甲車撃破（td=38ms 衝撃波・火球・装甲破片）</p>
+        <div class="row">
+          <button class="primary" id="btnExpM">TRIGGER [6]</button>
+          <button id="btnExpMRapid">BURST ×3</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>7. EXP LARGE (大爆発)</h2>
+        <p>AC撃破／ジェネレーター誘爆・施設爆破（td=95ms 重低音うねり・連鎖誘爆・広大残響）</p>
+        <div class="row">
+          <button class="primary" id="btnExpL">TRIGGER [7]</button>
+        </div>
+      </div>
     </div>
 
     <div class="card" style="margin-bottom: 14px;">
@@ -226,10 +252,15 @@
       document.getElementById('btnMech').onclick = function () { ensureAudio(); engine.trigger('mech'); };
       document.getElementById('btnPhys').onclick = function () { ensureAudio(); engine.trigger('physics'); };
       document.getElementById('btnUI').onclick = function () { ensureAudio(); engine.trigger('ui'); };
+      document.getElementById('btnExpS').onclick = function () { ensureAudio(); engine.trigger('exp_small'); };
+      document.getElementById('btnExpM').onclick = function () { ensureAudio(); engine.trigger('exp_medium'); };
+      document.getElementById('btnExpL').onclick = function () { ensureAudio(); engine.trigger('exp_large'); };
 
       document.getElementById('btnMechRapid').onclick = function () { fireRapid('mech', 4, 240); };
       document.getElementById('btnPhysRapid').onclick = function () { fireRapid('physics', 4, 210); };
       document.getElementById('btnUIRapid').onclick = function () { fireRapid('ui', 5, 130); };
+      document.getElementById('btnExpSRapid').onclick = function () { fireRapid('exp_small', 6, 115); };
+      document.getElementById('btnExpMRapid').onclick = function () { fireRapid('exp_medium', 3, 280); };
 
       var btnEnv = document.getElementById('btnEnv');
       btnEnv.onclick = function () {
@@ -250,11 +281,14 @@
           btnEnv.className = 'active';
         }
         timers.push(setTimeout(function () { engine.trigger('ui'); }, 150));
-        timers.push(setTimeout(function () { engine.trigger('mech'); }, 340));
-        timers.push(setTimeout(function () { engine.trigger('ui'); }, 620));
-        timers.push(setTimeout(function () { engine.trigger('physics'); }, 820));
-        timers.push(setTimeout(function () { engine.trigger('physics'); }, 1180));
-        timers.push(setTimeout(function () { engine.trigger('ui'); }, 1420));
+        timers.push(setTimeout(function () { engine.trigger('mech'); }, 320));
+        timers.push(setTimeout(function () { engine.trigger('exp_small'); }, 580));
+        timers.push(setTimeout(function () { engine.trigger('exp_small'); }, 700));
+        timers.push(setTimeout(function () { engine.trigger('exp_small'); }, 820));
+        timers.push(setTimeout(function () { engine.trigger('physics'); }, 960));
+        timers.push(setTimeout(function () { engine.trigger('exp_medium'); }, 1180));
+        timers.push(setTimeout(function () { engine.trigger('ui'); }, 1480));
+        timers.push(setTimeout(function () { engine.trigger('exp_large'); }, 1720));
       };
 
       document.getElementById('btnStop').onclick = function () {
@@ -274,6 +308,9 @@
         else if (e.key === '2') document.getElementById('btnPhys').click();
         else if (e.key === '3') document.getElementById('btnEnv').click();
         else if (e.key === '4') document.getElementById('btnUI').click();
+        else if (e.key === '5') document.getElementById('btnExpS').click();
+        else if (e.key === '6') document.getElementById('btnExpM').click();
+        else if (e.key === '7') document.getElementById('btnExpL').click();
         else if (e.code === 'Space') { e.preventDefault(); document.getElementById('btnStop').click(); }
       });
 
@@ -403,15 +440,21 @@
             { name: 'mech@' + sr, dur: 2.6, fn: function (eng) { eng.trigger('mech'); } },
             { name: 'physics@' + sr, dur: 3.0, fn: function (eng) { eng.trigger('physics'); } },
             { name: 'ui@' + sr, dur: 0.6, fn: function (eng) { eng.trigger('ui'); } },
+            { name: 'exp_small@' + sr, dur: 1.4, fn: function (eng) { eng.trigger('exp_small'); } },
+            { name: 'exp_medium@' + sr, dur: 3.2, fn: function (eng) { eng.trigger('exp_medium'); } },
+            { name: 'exp_large@' + sr, dur: 5.5, fn: function (eng) { eng.trigger('exp_large'); } },
             { name: 'env_on@' + sr, dur: 3.0, fn: function (eng) { eng.setEnv(true); } },
             {
               name: 'dense_stress@' + sr,
-              dur: 2.5,
+              dur: 3.5,
               fn: function (eng) {
                 eng.setEnv(true);
                 eng.trigger('mech');
                 eng.trigger('physics');
-                eng.trigger('physics');
+                eng.trigger('exp_small');
+                eng.trigger('exp_small');
+                eng.trigger('exp_medium');
+                eng.trigger('exp_large');
                 eng.trigger('ui');
               }
             }

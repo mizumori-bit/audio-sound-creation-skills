@@ -377,10 +377,10 @@
       </div>
     </section>
 
-    <!-- SECTION 1: SE 4種 A/B -->
+    <!-- SECTION 1: SE 7種 A/B -->
     <section class="section-card">
       <div class="section-header">
-        <h2>01 // SE BENCHMARK (4 TYPES: MECH / PHYSICS / ENV / UI)</h2>
+        <h2>01 // SE BENCHMARK (7 TYPES: MECH / PHYSICS / ENV / UI / EXP S・M・L)</h2>
         <div class="vote-bar">
           <span>直感メモ (種明かし前):</span>
           <button id="vote-se-a" data-vote="A">SE-A が好み</button>
@@ -391,9 +391,12 @@
 
       <div class="quick-compare-bar">
         <strong style="font-family:var(--font-mono);">交互ワンクリック比較:</strong>
-        <button id="se-alt-mech">MECH (A→B交互)</button>
-        <button id="se-alt-physics">PHYSICS (A→B交互)</button>
-        <button id="se-alt-ui">UI (A→B交互)</button>
+        <button id="se-alt-mech">MECH (A→B)</button>
+        <button id="se-alt-physics">PHYSICS (A→B)</button>
+        <button id="se-alt-ui">UI (A→B)</button>
+        <button id="se-alt-exp_small">小爆発 (A→B)</button>
+        <button id="se-alt-exp_medium">中爆発 (A→B)</button>
+        <button id="se-alt-exp_large">大爆発 (A→B)</button>
         <span id="se-alt-status" style="color:var(--muted);font-family:var(--font-mono);">次は A</span>
       </div>
 
@@ -436,9 +439,29 @@
                 <button data-se="A" data-rapid="ui">連打×5</button>
               </div>
             </div>
+            <div class="se-item">
+              <div class="se-item-label">5. 小爆発 (ミサイル/弾頭)</div>
+              <div class="btn-row">
+                <button data-se="A" data-id="exp_small">単発</button>
+                <button data-se="A" data-rapid="exp_small">斉射×5</button>
+              </div>
+            </div>
+            <div class="se-item">
+              <div class="se-item-label">6. 中爆発 (MT/装甲撃破)</div>
+              <div class="btn-row">
+                <button data-se="A" data-id="exp_medium">単発</button>
+                <button data-se="A" data-rapid="exp_medium">連爆×3</button>
+              </div>
+            </div>
+            <div class="se-item" style="grid-column: 1 / -1;">
+              <div class="se-item-label">7. 大爆発 (AC撃破/ジェネレーター誘爆)</div>
+              <div class="btn-row">
+                <button data-se="A" data-id="exp_large">単発 (大爆発)</button>
+              </div>
+            </div>
           </div>
           <div class="btn-row">
-            <button data-se-scene="A">最密同時発火テスト (ENV+MECH+PHYSICS+UI)</button>
+            <button data-se-scene="A">最密同時発火テスト (ENV+MECH+PHYSICS+爆発+UI)</button>
             <button data-se-stop="A">SE-A 停止</button>
           </div>
           <div class="reveal-panel" id="reveal-se-A"></div>
@@ -482,9 +505,29 @@
                 <button data-se="B" data-rapid="ui">連打×5</button>
               </div>
             </div>
+            <div class="se-item">
+              <div class="se-item-label">5. 小爆発 (ミサイル/弾頭)</div>
+              <div class="btn-row">
+                <button data-se="B" data-id="exp_small">単発</button>
+                <button data-se="B" data-rapid="exp_small">斉射×5</button>
+              </div>
+            </div>
+            <div class="se-item">
+              <div class="se-item-label">6. 中爆発 (MT/装甲撃破)</div>
+              <div class="btn-row">
+                <button data-se="B" data-id="exp_medium">単発</button>
+                <button data-se="B" data-rapid="exp_medium">連爆×3</button>
+              </div>
+            </div>
+            <div class="se-item" style="grid-column: 1 / -1;">
+              <div class="se-item-label">7. 大爆発 (AC撃破/ジェネレーター誘爆)</div>
+              <div class="btn-row">
+                <button data-se="B" data-id="exp_large">単発 (大爆発)</button>
+              </div>
+            </div>
           </div>
           <div class="btn-row">
-            <button data-se-scene="B">最密同時発火テスト (ENV+MECH+PHYSICS+UI)</button>
+            <button data-se-scene="B">最密同時発火テスト (ENV+MECH+PHYSICS+爆発+UI)</button>
             <button data-se-stop="B">SE-B 停止</button>
           </div>
           <div class="reveal-panel" id="reveal-se-B"></div>
@@ -990,12 +1033,17 @@
           if (id) {
             inst.trigger(id);
           } else if (rapid) {
-            const count = rapid === 'ui' ? 5 : 4;
-            const intervalMs = rapid === 'ui' ? 110 : (rapid === 'physics' ? 210 : 280);
-            for (let i = 0; i < count; i++) {
+            const cfg = {
+              ui: { count: 5, intervalMs: 110 },
+              exp_small: { count: 5, intervalMs: 140 },
+              exp_medium: { count: 3, intervalMs: 320 },
+              physics: { count: 4, intervalMs: 210 },
+              mech: { count: 4, intervalMs: 280 }
+            }[rapid] || { count: 4, intervalMs: 220 };
+            for (let i = 0; i < cfg.count; i++) {
               rapidTimers.push(setTimeout(() => {
                 if (instances.se[slot]) instances.se[slot].trigger(rapid);
-              }, i * intervalMs));
+              }, i * cfg.intervalMs));
             }
           }
         });
@@ -1023,10 +1071,12 @@
             updateEnvButtons();
           }
           inst.trigger('mech');
-          rapidTimers.push(setTimeout(() => inst.trigger('physics'), 160));
-          rapidTimers.push(setTimeout(() => inst.trigger('ui'), 260));
-          rapidTimers.push(setTimeout(() => inst.trigger('physics'), 420));
-          rapidTimers.push(setTimeout(() => inst.trigger('ui'), 520));
+          rapidTimers.push(setTimeout(() => inst.trigger('physics'), 150));
+          rapidTimers.push(setTimeout(() => inst.trigger('exp_small'), 240));
+          rapidTimers.push(setTimeout(() => inst.trigger('ui'), 320));
+          rapidTimers.push(setTimeout(() => inst.trigger('exp_medium'), 480));
+          rapidTimers.push(setTimeout(() => inst.trigger('exp_large'), 820));
+          rapidTimers.push(setTimeout(() => inst.trigger('ui'), 960));
         });
       });
 
@@ -1040,7 +1090,7 @@
       });
 
       // SE Alternating A->B quick compare
-      ['mech', 'physics', 'ui'].forEach((id) => {
+      ['mech', 'physics', 'ui', 'exp_small', 'exp_medium', 'exp_large'].forEach((id) => {
         document.getElementById('se-alt-' + id).addEventListener('click', () => {
           ensureAudio();
           const slot = altNext;

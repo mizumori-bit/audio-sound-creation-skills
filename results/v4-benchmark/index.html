@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>v1 vs v2 vs v3 vs v4 Skill Benchmark — 4-Way Blind A/B/C/D Lab</title>
+  <style>
+    :root {
+      --bg: #0b0e12;
+      --panel: #131820;
+      --panel-2: #19202b;
+      --border: #2a3444;
+      --text: #dce3ec;
+      --muted: #8b98ab;
+      --accent-a: #38bdf8;
+      --accent-b: #f59e0b;
+      --accent-c: #a78bfa;
+      --accent-d: #34d399;
+      --accent-ok: #34d399;
+      --accent-warn: #f87171;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", sans-serif;
+      line-height: 1.5;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, #121720 0%, #0d1117 100%);
+      padding: 16px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .title-group h1 {
+      margin: 0;
+      font-size: 1.12rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      font-family: var(--font-mono);
+    }
+    .title-group p { margin: 4px 0 0; font-size: 0.84rem; color: var(--muted); }
+    .top-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    a.nav-link {
+      color: var(--accent-a);
+      text-decoration: none;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 4px;
+      background: var(--panel-2);
+    }
+    a.nav-link:hover { border-color: var(--accent-a); }
+    button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 6px 10px;
+      font-size: 0.80rem;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.12s, border-color 0.12s, transform 0.06s;
+    }
+    button:hover { background: #222c3b; border-color: #4b5d78; }
+    button:active { transform: translateY(1px); }
+    button.primary { background: #1e3a5f; border-color: var(--accent-a); color: #e6f6ff; }
+    button.reveal-btn { background: #3a2910; border-color: var(--accent-b); color: #fef3c7; font-weight: 600; }
+    button.danger { background: #3b1518; border-color: var(--accent-warn); color: #fee2e2; }
+    button.active-a { background: #0e3a52; border-color: var(--accent-a); color: #e0f2fe; box-shadow: 0 0 0 1px var(--accent-a) inset; }
+    button.active-b { background: #472e09; border-color: var(--accent-b); color: #fef3c7; box-shadow: 0 0 0 1px var(--accent-b) inset; }
+    button.active-c { background: #2e1d5c; border-color: var(--accent-c); color: #ede9fe; box-shadow: 0 0 0 1px var(--accent-c) inset; }
+    button.active-d { background: #0c3b2e; border-color: var(--accent-d); color: #d1fae5; box-shadow: 0 0 0 1px var(--accent-d) inset; }
+    main {
+      max-width: 1640px;
+      margin: 0 auto;
+      padding: 18px 20px 56px;
+      display: grid;
+      gap: 18px;
+    }
+    .status-bar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px 16px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 16px;
+      align-items: center;
+    }
+    .meters-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    canvas.scope {
+      width: 100%;
+      height: 66px;
+      background: #080b0f;
+      border: 1px solid #1f2836;
+      border-radius: 4px;
+      display: block;
+    }
+    .readout {
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .readout strong { color: var(--text); }
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-family: var(--font-mono);
+    }
+    .slider-row input[type="range"] { flex: 1; accent-color: var(--accent-a); }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 0.94rem;
+      font-family: var(--font-mono);
+      letter-spacing: 0.04em;
+    }
+    .quick-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      background: #10151d;
+      border: 1px solid #243042;
+      border-radius: 4px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+    }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 1320px) {
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 760px) {
+      .grid-4, .status-bar, .meters-wrap { grid-template-columns: 1fr; }
+    }
+    .slot-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .slot-card.slot-a { border-top: 3px solid var(--accent-a); }
+    .slot-card.slot-b { border-top: 3px solid var(--accent-b); }
+    .slot-card.slot-c { border-top: 3px solid var(--accent-c); }
+    .slot-card.slot-d { border-top: 3px solid var(--accent-d); }
+    .slot-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .slot-title { font-family: var(--font-mono); font-weight: 700; font-size: 0.92rem; }
+    .badge {
+      font-family: var(--font-mono);
+      font-size: 0.70rem;
+      padding: 2px 6px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      background: #10151c;
+      color: var(--muted);
+    }
+    .badge.v1 { border-color: #93c5fd; color: #bfdbfe; background: #172554; }
+    .badge.v2 { border-color: #fbbf24; color: #fde68a; background: #451a03; }
+    .badge.v3 { border-color: #c4b5fd; color: #ede9fe; background: #2e1065; }
+    .badge.v4 { border-color: var(--accent-ok); color: var(--accent-ok); background: #0c2920; }
+    .item-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .item-box {
+      background: #11161f;
+      border: 1px solid #242e3d;
+      border-radius: 4px;
+      padding: 7px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .item-label { font-size: 0.72rem; color: var(--muted); font-family: var(--font-mono); }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 5px; }
+    .parts-box {
+      background: #10151d;
+      border: 1px solid #232c3b;
+      border-radius: 4px;
+      padding: 8px;
+    }
+    .parts-title {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-family: var(--font-mono);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .parts-list { display: flex; flex-wrap: wrap; gap: 5px; }
+    .part-chip {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      overflow: hidden;
+      background: #161d28;
+    }
+    .part-chip button { border: none; border-radius: 0; padding: 3px 6px; font-size: 0.70rem; background: transparent; }
+    .part-chip button.solo-btn { border-left: 1px solid var(--border); color: var(--muted); padding: 3px 5px; font-family: var(--font-mono); }
+    .part-chip.off { opacity: 0.45; }
+    .part-chip.solo-on button.solo-btn { background: #472e09; color: #fde68a; }
+    .vote-table { width: 100%; border-collapse: collapse; font-size: 0.81rem; }
+    .vote-table th, .vote-table td { border-bottom: 1px solid #232c3b; padding: 8px 10px; text-align: left; }
+    .vote-table th { color: var(--muted); font-family: var(--font-mono); font-size: 0.75rem; }
+    .reveal-panel {
+      background: #0e131a;
+      border: 1px solid #2b384c;
+      border-radius: 4px;
+      padding: 9px 11px;
+      font-size: 0.77rem;
+      display: none;
+    }
+    .reveal-panel.visible { display: block; }
+    .reveal-panel pre { white-space: pre-wrap; margin: 6px 0 0; font-family: inherit; color: #c5d0df; font-size: 0.73rem; max-height: 280px; overflow-y: auto; }
+    .reveal-panel a { color: var(--accent-a); text-decoration: none; font-family: var(--font-mono); font-size: 0.73rem; }
+    .reveal-panel a:hover { text-decoration: underline; }
+    .error-banner {
+      display: none;
+      background: #3b1518;
+      border: 1px solid var(--accent-warn);
+      color: #fecaca;
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+    }
+    .score-banner {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 4px;
+      background: #10241e;
+      border: 1px solid var(--accent-ok);
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      color: #d1fae5;
+    }
+    .score-banner.visible { display: block; }
+    .bonus-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 900px) { .bonus-grid { grid-template-columns: 1fr; } }
+    .bonus-card {
+      background: #10151d;
+      border: 1px solid #263346;
+      border-radius: 5px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .bonus-card h3 { margin: 0; font-size: 0.86rem; font-family: var(--font-mono); color: var(--accent-ok); }
+    .bonus-card p { margin: 0; font-size: 0.78rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-group">
+      <h1>v1 vs v2 vs v3 vs v4 Skill Evolution // 4-Way Blind A/B/C/D Lab</h1>
+      <p>v1 (webaudio) vs v2 (acoustic) vs v3 (provenance+audit) vs v4 (v2土台 × v1パンチ造形 × v3安全規律) — 4者ブラインド聴き比べ</p>
+    </div>
+    <div class="top-controls">
+      <a class="nav-link" href="../index.html">Baseline vs v1</a>
+      <a class="nav-link" href="../v2-benchmark/index.html">v1 vs v2</a>
+      <a class="nav-link" href="../v3-benchmark/index.html">v1/v2/v3</a>
+      <button id="btn-init" class="primary">Audio 初期化</button>
+      <button id="btn-reshuffle">A/B/C/D 再シャッフル</button>
+      <button id="btn-reveal" class="reveal-btn">種明かし (Reveal)</button>
+      <button id="btn-stop-all" class="danger">全停止 (STOP ALL)</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="error-banner" class="error-banner"></div>
+
+    <section class="status-bar">
+      <div class="meters-wrap">
+        <canvas id="scope-wave" class="scope" width="520" height="66"></canvas>
+        <canvas id="scope-fft" class="scope" width="520" height="66"></canvas>
+      </div>
+      <div>
+        <div class="readout">
+          <span>STATE: <strong id="ctx-state">未初期化</strong></span>
+          <span>SR: <strong id="ctx-sr">-</strong></span>
+          <span>PEAK: <strong id="meter-peak">-∞ dBFS</strong></span>
+          <span>RMS: <strong id="meter-rms">-∞ dBFS</strong></span>
+        </div>
+        <div class="slider-row" style="margin-top:8px;">
+          <span>MASTER VOL</span>
+          <input id="master-gain" type="range" min="0" max="1.5" step="0.01" value="0.90" />
+          <span id="master-gain-val">90%</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>QUICK A → B → C → D CYCLING // 4者ワンクリック順送り比較</h2>
+      <div class="quick-bar">
+        <button id="cyc-armor_ricochet">1. 厚手装甲跳弾 (A→B→C→D)</button>
+        <button id="cyc-thin_plate">2. 薄い鉄板衝撃 (A→B→C→D)</button>
+        <button id="cyc-guitar_riff">3. エレキギターリフ (A→B→C→D)</button>
+        <button id="cyc-ui_lockon">4. ロックオンUI (A→B→C→D)</button>
+        <button id="cyc-bgm">5. 格納庫BGM (A→B→C→D 切替)</button>
+        <span id="cyc-status" style="color:var(--muted);font-family:var(--font-mono);">次は A</span>
+      </div>
+    </section>
+
+    <section class="grid-4" id="slots-grid"></section>
+
+    <!-- 5-ITEM 4-WAY BLIND SCORECARD -->
+    <section class="card">
+      <h2>4-WAY BLIND SCORECARD // 5題材ごとの直感ベスト（種明かし後に v1 / v2 / v3 / v4 自動集計）</h2>
+      <table class="vote-table">
+        <thead>
+          <tr>
+            <th>題材</th>
+            <th>聴き比べポイント</th>
+            <th>一番良かった候補</th>
+            <th>種明かし結果</th>
+          </tr>
+        </thead>
+        <tbody id="vote-tbody"></tbody>
+      </table>
+      <div id="score-banner" class="score-banner"></div>
+    </section>
+
+    <!-- V3 vs V4 BONUS CHALLENGES -->
+    <section class="card">
+      <h2>V3 vs V4 BONUS CHALLENGES // 追加課題 2題材 ＆ 3種鋼材（厚装甲 / 薄板 / 自由支持アンビル）物理対照</h2>
+      <div class="bonus-grid">
+        <div class="bonus-card">
+          <h3>6. 自由支持 110mm 鋳鋼アンビル強打</h3>
+          <p>多点剛結複合装甲と違い、自由支持・単一金属（η≈0.00045）のため長く澄んで響くかを確認（v3 vs v4）。</p>
+          <div class="btn-row">
+            <button id="bonus-anvil-v3">v3 アンビル</button>
+            <button id="bonus-anvil-v4">v4 アンビル</button>
+          </div>
+          <div class="btn-row">
+            <button id="bonus-trio-v3">v3 3種鋼材比較</button>
+            <button id="bonus-trio-v4">v4 3種鋼材比較</button>
+          </div>
+        </div>
+        <div class="bonus-card">
+          <h3>7. 大型ロボット重量着地 (因果連動)</h3>
+          <p>約60t機体の接地衝撃 → 脚フレーム＆外装 → 砂礫飛散 → 油圧ダンパー沈み込みの因果連動（v3 vs v4）。</p>
+          <div class="btn-row">
+            <button id="bonus-landing-v3">v3 着地 (mech_landing)</button>
+            <button id="bonus-landing-v4">v4 着地 (mech_landing)</button>
+          </div>
+        </div>
+        <div class="bonus-card">
+          <h3>v4 単体試聴 ＆ 監査コンソール</h3>
+          <p>v4 の Level 1 必須ゲート＋Level 2 診断メータを単体ページで実測実行できます。</p>
+          <div class="btn-row">
+            <a class="nav-link" href="./v4-acoustic/index.html" target="_blank">v4 単体ページ＆監査コンソールを開く ↗</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 既存 v1 / v2 / v3（無傷維持）＋ 新規 v4 を同時読み込み -->
+  <script src="../v2-benchmark/v1-webaudio/engine.js"></script>
+  <script src="../v2-benchmark/v2-acoustic/engine.js"></script>
+  <script src="../v3-benchmark/v3-acoustic/engine.js"></script>
+  <script src="./v4-acoustic/engine.js"></script>
+
+  <script>
+    (function () {
+      const engines = window.__AC_V2_BENCH__ || {};
+      const KEYS = ['v1-webaudio', 'v2-acoustic', 'v3-acoustic', 'v4-acoustic'];
+      const missing = KEYS.filter((k) => !engines[k] || typeof engines[k].create !== 'function');
+      if (missing.length) {
+        const eb = document.getElementById('error-banner');
+        eb.style.display = 'block';
+        eb.textContent = 'エンジン読み込み失敗: ' + missing.join(', ');
+      }
+
+      const LABELS = {
+        'v1-webaudio': { name: 'v1: webaudio', cls: 'v1', href: '../v2-benchmark/v1-webaudio/index.html' },
+        'v2-acoustic': { name: 'v2: acoustic (v2)', cls: 'v2', href: '../v2-benchmark/v2-acoustic/index.html' },
+        'v3-acoustic': { name: 'v3: acoustic-v3', cls: 'v3', href: '../v3-benchmark/v3-acoustic/index.html' },
+        'v4-acoustic': { name: 'v4: acoustic-v4', cls: 'v4', href: './v4-acoustic/index.html' }
+      };
+
+      const SLOTS = ['A', 'B', 'C', 'D'];
+      const ITEMS = [
+        { id: 'armor_ricochet', name: '1. 厚手装甲の跳弾 (80mm)', point: '重厚・硬質さ、アタックのパンチと金属抜け、不連続歪みの無さ' },
+        { id: 'thin_plate', name: '2. 薄い鉄板の衝撃 (2mm)', point: '厚装甲との明確な厚み差、1–4kHz の明るい金属サステイン' },
+        { id: 'guitar_riff', name: '3. エレキギター歪みリフ', point: '導波管弦・多段真空管歪み・キャビネット・ダブルトラックの迫力' },
+        { id: 'ui_lockon', name: '4. 現代ミリタリーSF UI', point: '古臭くならず硬質・鋭利か、連打時の抜けとキレ' },
+        { id: 'bgm_hangar', name: '5. 静謐な格納庫 BGM', point: '引き算・余白と、豊かな空気感・冷たいパッドの質感の両立' }
+      ];
+
+      const slotsGrid = document.getElementById('slots-grid');
+      SLOTS.forEach((slot) => {
+        const div = document.createElement('div');
+        div.className = 'slot-card slot-' + slot.toLowerCase();
+        div.innerHTML = `
+          <div class="slot-head">
+            <span class="slot-title">CANDIDATE ${slot}</span>
+            <span class="badge" id="badge-${slot}">BLIND (???)</span>
+          </div>
+          <div class="slider-row">
+            <span>GAIN</span>
+            <input id="gain-${slot}" type="range" min="0" max="2" step="0.02" value="1" />
+            <span id="gain-${slot}-val">0.0 dB</span>
+          </div>
+          <div class="item-grid">
+            <div class="item-box">
+              <div class="item-label">1. 厚手装甲 (80mm)</div>
+              <div class="btn-row">
+                <button data-slot="${slot}" data-id="armor_ricochet">単発</button>
+                <button data-slot="${slot}" data-rapid="armor_ricochet">×3</button>
+              </div>
+            </div>
+            <div class="item-box">
+              <div class="item-label">2. 薄い鉄板 (2mm)</div>
+              <div class="btn-row">
+                <button data-slot="${slot}" data-id="thin_plate">単発</button>
+                <button data-slot="${slot}" data-rapid="thin_plate">×3</button>
+              </div>
+            </div>
+            <div class="item-box">
+              <div class="item-label">3. エレキギター</div>
+              <div class="btn-row">
+                <button data-slot="${slot}" data-id="guitar_riff">再生 (~4s)</button>
+              </div>
+            </div>
+            <div class="item-box">
+              <div class="item-label">4. ロックオン UI</div>
+              <div class="btn-row">
+                <button data-slot="${slot}" data-id="ui_lockon">単発</button>
+                <button data-slot="${slot}" data-rapid="ui_lockon">×5</button>
+              </div>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button data-pair="${slot}">厚板→薄板 連続比較</button>
+            <button id="bgm-btn-${slot}" data-bgm="${slot}">5. BGM: OFF</button>
+            <button data-stop="${slot}">停止</button>
+          </div>
+          <div class="parts-box">
+            <div class="parts-title">
+              <span>格納庫 BGM パート (ON/OFF・S)</span>
+              <button data-parts-reset="${slot}" style="padding:2px 6px;font-size:0.68rem;">ALL ON</button>
+            </div>
+            <div class="parts-list" id="parts-${slot}">
+              <span style="color:var(--muted);font-size:0.74rem;">BGM 再生後に表示</span>
+            </div>
+          </div>
+          <div class="reveal-panel" id="reveal-${slot}"></div>
+        `;
+        slotsGrid.appendChild(div);
+      });
+
+      let audioCtx = null;
+      let masterGain = null;
+      let analyser = null;
+      let revealed = false;
+      let mapping = { A: 'v1-webaudio', B: 'v2-acoustic', C: 'v3-acoustic', D: 'v4-acoustic' };
+      const instances = { A: null, B: null, C: null, D: null };
+      const slotGains = { A: null, B: null, C: null, D: null };
+      const bgmOn = { A: false, B: false, C: false, D: false };
+      const soloState = { A: null, B: null, C: null, D: null };
+      const votes = {};
+      let timers = [];
+      let cycIndex = 0;
+
+      function shuffle(arr) {
+        const a = arr.slice();
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+        }
+        return a;
+      }
+
+      function assignRandomly() {
+        const p = shuffle(KEYS);
+        mapping = { A: p[0], B: p[1], C: p[2], D: p[3] };
+        revealed = false;
+        ITEMS.forEach((it) => { delete votes[it.id]; });
+        updateRevealUI();
+        renderVoteTable();
+      }
+
+      function gainToDb(g) {
+        if (g <= 0.0001) return '-∞ dB';
+        const db = 20 * Math.log10(g);
+        return (db >= 0 ? '+' : '') + db.toFixed(1) + ' dB';
+      }
+
+      function findSlotForKey(targetKey) {
+        return SLOTS.find((s) => mapping[s] === targetKey);
+      }
+
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AC();
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = parseFloat(document.getElementById('master-gain').value);
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 2048;
+          analyser.smoothingTimeConstant = 0.78;
+          masterGain.connect(analyser);
+          analyser.connect(audioCtx.destination);
+          buildInstances();
+          startMeters();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        document.getElementById('ctx-state').textContent = audioCtx.state.toUpperCase();
+        document.getElementById('ctx-sr').textContent = audioCtx.sampleRate + ' Hz';
+      }
+
+      function clearTimers() { timers.forEach((t) => clearTimeout(t)); timers = []; }
+
+      function teardownInstances() {
+        clearTimers();
+        SLOTS.forEach((slot) => {
+          try { instances[slot] && instances[slot].stopAll(); } catch (_) {}
+          try { slotGains[slot] && slotGains[slot].disconnect(); } catch (_) {}
+          instances[slot] = null;
+          slotGains[slot] = null;
+          bgmOn[slot] = false;
+          soloState[slot] = null;
+        });
+        updateBgmButtons();
+        SLOTS.forEach(renderParts);
+      }
+
+      function buildInstances() {
+        teardownInstances();
+        if (!audioCtx) return;
+        SLOTS.forEach((slot) => {
+          const g = audioCtx.createGain();
+          g.gain.value = parseFloat(document.getElementById('gain-' + slot).value);
+          g.connect(masterGain);
+          slotGains[slot] = g;
+          const key = mapping[slot];
+          if (engines[key]) instances[slot] = engines[key].create(audioCtx, g);
+        });
+        updateRevealUI();
+      }
+
+      function stopAll() {
+        clearTimers();
+        SLOTS.forEach((slot) => {
+          try { instances[slot] && instances[slot].stopAll(); } catch (_) {}
+          bgmOn[slot] = false;
+        });
+        updateBgmButtons();
+        SLOTS.forEach(renderParts);
+      }
+
+      function updateBgmButtons() {
+        SLOTS.forEach((slot) => {
+          const btn = document.getElementById('bgm-btn-' + slot);
+          btn.textContent = bgmOn[slot] ? '5. BGM: ON' : '5. BGM: OFF';
+          btn.classList.toggle('active-' + slot.toLowerCase(), bgmOn[slot]);
+        });
+      }
+
+      function toggleBgm(slot, forceOn) {
+        ensureAudio();
+        const next = typeof forceOn === 'boolean' ? forceOn : !bgmOn[slot];
+        if (next) {
+          SLOTS.forEach((other) => {
+            if (other !== slot && bgmOn[other]) {
+              bgmOn[other] = false;
+              try { instances[other] && instances[other].setBgm(false); } catch (_) {}
+            }
+          });
+        }
+        bgmOn[slot] = next;
+        soloState[slot] = null;
+        if (instances[slot]) instances[slot].setBgm(next);
+        updateBgmButtons();
+        SLOTS.forEach(renderParts);
+      }
+
+      function renderParts(slot) {
+        const box = document.getElementById('parts-' + slot);
+        box.innerHTML = '';
+        const inst = instances[slot];
+        if (!inst || !bgmOn[slot] || typeof inst.getBgmParts !== 'function') {
+          box.innerHTML = '<span style="color:var(--muted);font-size:0.74rem;">BGM 再生後に表示</span>';
+          return;
+        }
+        const parts = inst.getBgmParts() || [];
+        parts.forEach((p, idx) => {
+          const chip = document.createElement('div');
+          chip.className = 'part-chip' + (p.enabled ? '' : ' off') + (soloState[slot] === p.id ? ' solo-on' : '');
+          const lbl = document.createElement('button');
+          lbl.textContent = revealed ? p.label : `P${idx + 1}`;
+          lbl.addEventListener('click', () => {
+            soloState[slot] = null;
+            inst.setBgmPartEnabled(p.id, !p.enabled);
+            renderParts(slot);
+          });
+          const sBtn = document.createElement('button');
+          sBtn.className = 'solo-btn';
+          sBtn.textContent = 'S';
+          sBtn.addEventListener('click', () => {
+            if (soloState[slot] === p.id) {
+              soloState[slot] = null;
+              parts.forEach((x) => inst.setBgmPartEnabled(x.id, true));
+            } else {
+              soloState[slot] = p.id;
+              parts.forEach((x) => inst.setBgmPartEnabled(x.id, x.id === p.id));
+            }
+            renderParts(slot);
+          });
+          chip.appendChild(lbl);
+          chip.appendChild(sBtn);
+          box.appendChild(chip);
+        });
+      }
+
+      function renderVoteTable() {
+        const tbody = document.getElementById('vote-tbody');
+        tbody.innerHTML = '';
+        const tally = { 'v1-webaudio': 0, 'v2-acoustic': 0, 'v3-acoustic': 0, 'v4-acoustic': 0 };
+        let total = 0;
+        ITEMS.forEach((it) => {
+          const tr = document.createElement('tr');
+          const choice = votes[it.id] || null;
+          let resText = '—';
+          if (revealed && choice) {
+            const winKey = mapping[choice];
+            resText = LABELS[winKey].name;
+            tally[winKey]++;
+            total++;
+          }
+          tr.innerHTML = `
+            <td><strong>${it.name}</strong></td>
+            <td style="color:var(--muted);">${it.point}</td>
+            <td>
+              <div class="btn-row">
+                <button data-vitem="${it.id}" data-vval="A" class="${choice === 'A' ? 'active-a' : ''}">A</button>
+                <button data-vitem="${it.id}" data-vval="B" class="${choice === 'B' ? 'active-b' : ''}">B</button>
+                <button data-vitem="${it.id}" data-vval="C" class="${choice === 'C' ? 'active-c' : ''}">C</button>
+                <button data-vitem="${it.id}" data-vval="D" class="${choice === 'D' ? 'active-d' : ''}">D</button>
+              </div>
+            </td>
+            <td style="font-family:var(--font-mono);">${resText}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+        tbody.querySelectorAll('button[data-vitem]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            votes[btn.dataset.vitem] = btn.dataset.vval;
+            renderVoteTable();
+          });
+        });
+        const banner = document.getElementById('score-banner');
+        if (revealed && total > 0) {
+          banner.classList.add('visible');
+          banner.textContent = `4者集計 — v4: ${tally['v4-acoustic']}勝 ／ v3: ${tally['v3-acoustic']}勝 ／ v2: ${tally['v2-acoustic']}勝 ／ v1: ${tally['v1-webaudio']}勝`;
+        } else {
+          banner.classList.remove('visible');
+        }
+      }
+
+      function updateRevealUI() {
+        SLOTS.forEach((slot) => {
+          const key = mapping[slot];
+          const info = LABELS[key];
+          const badge = document.getElementById('badge-' + slot);
+          const panel = document.getElementById('reveal-' + slot);
+          if (revealed) {
+            badge.textContent = info.name;
+            badge.className = 'badge ' + info.cls;
+            const inst = instances[slot];
+            const meta = (inst && inst.meta) || { summary: '（Audio 初期化後に詳細メタ情報を表示）', notes: '' };
+            panel.innerHTML = '';
+            const head = document.createElement('div');
+            head.style.display = 'flex';
+            head.style.justifyContent = 'space-between';
+            head.style.gap = '8px';
+            const st = document.createElement('strong');
+            st.textContent = info.name;
+            const a = document.createElement('a');
+            a.href = info.href;
+            a.target = '_blank';
+            a.textContent = '単体ページ ↗';
+            head.appendChild(st);
+            head.appendChild(a);
+            const sum = document.createElement('div');
+            sum.style.color = '#93c5fd';
+            sum.style.marginTop = '4px';
+            sum.textContent = meta.summary || '';
+            const pre = document.createElement('pre');
+            pre.textContent = meta.notes || '';
+            panel.appendChild(head);
+            panel.appendChild(sum);
+            panel.appendChild(pre);
+            panel.classList.add('visible');
+          } else {
+            badge.textContent = 'BLIND (???)';
+            badge.className = 'badge';
+            panel.classList.remove('visible');
+          }
+        });
+        document.getElementById('btn-reveal').textContent = revealed ? 'ブラインドに戻す' : '種明かし (Reveal)';
+        SLOTS.forEach(renderParts);
+        renderVoteTable();
+      }
+
+      let meterStarted = false;
+      function startMeters() {
+        if (meterStarted || !analyser) return;
+        meterStarted = true;
+        const wc = document.getElementById('scope-wave');
+        const fc = document.getElementById('scope-fft');
+        const wCtx = wc.getContext('2d');
+        const fCtx = fc.getContext('2d');
+        const tBuf = new Float32Array(analyser.fftSize);
+        const fBuf = new Uint8Array(analyser.frequencyBinCount);
+        const pEl = document.getElementById('meter-peak');
+        const rEl = document.getElementById('meter-rms');
+
+        function draw() {
+          requestAnimationFrame(draw);
+          if (!analyser) return;
+          analyser.getFloatTimeDomainData(tBuf);
+          analyser.getByteFrequencyData(fBuf);
+          let peak = 0, sumSq = 0;
+          for (let i = 0; i < tBuf.length; i++) {
+            const v = Math.abs(tBuf[i]);
+            if (v > peak) peak = v;
+            sumSq += tBuf[i] * tBuf[i];
+          }
+          const rms = Math.sqrt(sumSq / tBuf.length);
+          const pDb = peak > 1e-6 ? 20 * Math.log10(peak) : -120;
+          const rDb = rms > 1e-6 ? 20 * Math.log10(rms) : -120;
+          pEl.textContent = pDb <= -119 ? '-∞ dBFS' : pDb.toFixed(1) + ' dBFS';
+          pEl.style.color = peak >= 0.99 ? '#f87171' : '#dce3ec';
+          rEl.textContent = rDb <= -119 ? '-∞ dBFS' : rDb.toFixed(1) + ' dBFS';
+
+          wCtx.fillStyle = '#080b0f';
+          wCtx.fillRect(0, 0, wc.width, wc.height);
+          wCtx.strokeStyle = '#1f2836';
+          wCtx.beginPath(); wCtx.moveTo(0, wc.height / 2); wCtx.lineTo(wc.width, wc.height / 2); wCtx.stroke();
+          wCtx.strokeStyle = '#38bdf8';
+          wCtx.lineWidth = 1.4;
+          wCtx.beginPath();
+          const step = Math.max(1, Math.floor(tBuf.length / wc.width));
+          for (let x = 0; x < wc.width; x++) {
+            const y = (0.5 - (tBuf[x * step] || 0) * 0.46) * wc.height;
+            if (x === 0) wCtx.moveTo(x, y); else wCtx.lineTo(x, y);
+          }
+          wCtx.stroke();
+
+          fCtx.fillStyle = '#080b0f';
+          fCtx.fillRect(0, 0, fc.width, fc.height);
+          const bars = 96, bw = fc.width / bars;
+          for (let i = 0; i < bars; i++) {
+            const idx = Math.floor(Math.pow(i / bars, 2.0) * (fBuf.length - 1));
+            const h = (fBuf[idx] / 255) * fc.height;
+            fCtx.fillStyle = i < 16 ? '#f59e0b' : '#34d399';
+            fCtx.fillRect(i * bw, fc.height - h, Math.max(1, bw - 1), h);
+          }
+        }
+        draw();
+      }
+
+      document.getElementById('btn-init').addEventListener('click', ensureAudio);
+      document.getElementById('btn-stop-all').addEventListener('click', stopAll);
+      document.getElementById('btn-reveal').addEventListener('click', () => {
+        if (!audioCtx) ensureAudio();
+        revealed = !revealed;
+        updateRevealUI();
+      });
+      document.getElementById('btn-reshuffle').addEventListener('click', () => {
+        stopAll();
+        assignRandomly();
+        if (audioCtx) buildInstances();
+      });
+
+      document.getElementById('master-gain').addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        document.getElementById('master-gain-val').textContent = Math.round(v * 100) + '%';
+        if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(v, audioCtx.currentTime, 0.015);
+      });
+
+      SLOTS.forEach((slot) => {
+        const el = document.getElementById('gain-' + slot);
+        const valEl = document.getElementById('gain-' + slot + '-val');
+        el.addEventListener('input', () => {
+          const v = parseFloat(el.value);
+          valEl.textContent = gainToDb(v);
+          if (slotGains[slot] && audioCtx) slotGains[slot].gain.setTargetAtTime(v, audioCtx.currentTime, 0.015);
+        });
+      });
+
+      document.querySelectorAll('button[data-slot]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          ensureAudio();
+          const slot = btn.dataset.slot;
+          const inst = instances[slot];
+          if (!inst) return;
+          if (btn.dataset.id) {
+            inst.trigger(btn.dataset.id);
+          } else if (btn.dataset.rapid) {
+            const id = btn.dataset.rapid;
+            const cfg = id === 'ui_lockon' ? { n: 5, ms: 120 } : { n: 3, ms: 260 };
+            for (let i = 0; i < cfg.n; i++) {
+              timers.push(setTimeout(() => instances[slot] && instances[slot].trigger(id), i * cfg.ms));
+            }
+          }
+        });
+      });
+
+      document.querySelectorAll('button[data-pair]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          ensureAudio();
+          const slot = btn.dataset.pair;
+          if (!instances[slot]) return;
+          instances[slot].trigger('armor_ricochet');
+          timers.push(setTimeout(() => instances[slot] && instances[slot].trigger('thin_plate'), 950));
+        });
+      });
+
+      document.querySelectorAll('button[data-bgm]').forEach((btn) => {
+        btn.addEventListener('click', () => toggleBgm(btn.dataset.bgm));
+      });
+
+      document.querySelectorAll('button[data-stop]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const slot = btn.dataset.stop;
+          try { instances[slot] && instances[slot].stopAll(); } catch (_) {}
+          bgmOn[slot] = false;
+          updateBgmButtons();
+          renderParts(slot);
+        });
+      });
+
+      document.querySelectorAll('button[data-parts-reset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const slot = btn.dataset.partsReset;
+          const inst = instances[slot];
+          if (!inst || !bgmOn[slot]) return;
+          soloState[slot] = null;
+          (inst.getBgmParts() || []).forEach((p) => inst.setBgmPartEnabled(p.id, true));
+          renderParts(slot);
+        });
+      });
+
+      ['armor_ricochet', 'thin_plate', 'guitar_riff', 'ui_lockon'].forEach((id) => {
+        document.getElementById('cyc-' + id).addEventListener('click', () => {
+          ensureAudio();
+          const slot = SLOTS[cycIndex];
+          if (instances[slot]) instances[slot].trigger(id);
+          cycIndex = (cycIndex + 1) % SLOTS.length;
+          document.getElementById('cyc-status').textContent = `いま再生: CANDIDATE ${slot} (${id}) ／ 次は ${SLOTS[cycIndex]}`;
+        });
+      });
+
+      document.getElementById('cyc-bgm').addEventListener('click', () => {
+        const curIdx = SLOTS.findIndex((s) => bgmOn[s]);
+        const nextSlot = SLOTS[(curIdx + 1) % SLOTS.length];
+        toggleBgm(nextSlot, true);
+        document.getElementById('cyc-status').textContent = `格納庫 BGM 再生中: CANDIDATE ${nextSlot}`;
+      });
+
+      function triggerByKey(key, id) {
+        ensureAudio();
+        const s = findSlotForKey(key);
+        if (s && instances[s]) instances[s].trigger(id);
+      }
+      function triggerSteelTrio(key) {
+        ensureAudio();
+        const s = findSlotForKey(key);
+        if (!s || !instances[s]) return;
+        instances[s].trigger('armor_ricochet');
+        timers.push(setTimeout(() => instances[s] && instances[s].trigger('thin_plate'), 950));
+        timers.push(setTimeout(() => instances[s] && instances[s].trigger('heavy_anvil'), 1950));
+      }
+
+      document.getElementById('bonus-anvil-v3').addEventListener('click', () => triggerByKey('v3-acoustic', 'heavy_anvil'));
+      document.getElementById('bonus-anvil-v4').addEventListener('click', () => triggerByKey('v4-acoustic', 'heavy_anvil'));
+      document.getElementById('bonus-trio-v3').addEventListener('click', () => triggerSteelTrio('v3-acoustic'));
+      document.getElementById('bonus-trio-v4').addEventListener('click', () => triggerSteelTrio('v4-acoustic'));
+      document.getElementById('bonus-landing-v3').addEventListener('click', () => triggerByKey('v3-acoustic', 'mech_landing'));
+      document.getElementById('bonus-landing-v4').addEventListener('click', () => triggerByKey('v4-acoustic', 'mech_landing'));
+
+      assignRandomly();
+    })();
+  </script>
+</body>
+</html>

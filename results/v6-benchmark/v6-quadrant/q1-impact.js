@@ -399,7 +399,7 @@
   function renderArmorRicochet(sr, variant) {
     sr = sr || 48000;
     var v = variant ? 1 : 0;
-    var dur = 1.35;
+    var dur = 0.98;
     var n = Math.round(sr * dur);
     var L = new Float32Array(n);
     var R = new Float32Array(n);
@@ -466,18 +466,18 @@
     var presenceDipL = makeBiquadPeak(sr, 3500, 1.35, -2.0); // Q1: preserve crisp steel, -2.0dB max
     var presenceDipR = makeBiquadPeak(sr, 3500, 1.35, -2.0);
 
-    // Layer 4: Spinning Doppler ricochet flyaway (0.016s to 1.28s)
+    // Layer 4: Brief air-shear deflection graze (0.012s to 0.44s — tight, zero cartoonish whine)
     var ricoPhase1 = 0;
     var ricoPhase2 = 0;
     var ricoPhase3 = 0;
     var spinPhase = 0;
     var ricoAirSvf = createSVF(sr);
-    var ricoAirLpfL = makeBiquadLPF(sr, 7200, 0.707);
-    var ricoAirLpfR = makeBiquadLPF(sr, 7200, 0.707);
+    var ricoAirLpfL = makeBiquadLPF(sr, 6800, 0.707);
+    var ricoAirLpfR = makeBiquadLPF(sr, 6800, 0.707);
     var ricoAdaaL = createAdaaTanh();
     var ricoAdaaR = createAdaaTanh();
-    var ricoStartF = v === 0 ? 2980 : 3180;
-    var ricoEndF = v === 0 ? 720 : 790;
+    var ricoStartF = v === 0 ? 3350 : 3520;
+    var ricoEndF = v === 0 ? 1480 : 1580;
 
     // Layer 5: Pre-schedule spark micro-ticks (0.012s to 0.65s)
     var sparks = [];
@@ -577,37 +577,39 @@
         modR = presenceDipR(modalAdaaR(modR, 1.25)) * 0.94;
       }
 
-      // --- Layer 4: Dramatic Spinning Doppler Ricochet Flyaway ---
+      // --- Layer 4: Brief Air-Shear Deflection Graze (tight tau=0.105s, zero lingering whine) ---
       var ricoL = 0;
       var ricoR = 0;
-      if (t >= 0.015 && t < 1.30) {
-        var tr = t - 0.015;
-        var dopplerFactor = 1 / (1 + 2.25 * tr + 1.35 * tr * tr);
+      if (t >= 0.012 && t < 0.44) {
+        var tr = t - 0.012;
+        var dopplerFactor = 1 / (1 + 5.2 * tr + 6.0 * tr * tr);
         var fRico = ricoEndF + (ricoStartF - ricoEndF) * dopplerFactor;
-        var spinHz = 34 + 26 * Math.exp(-tr / 0.36);
+        var spinHz = 46 + 24 * Math.exp(-tr / 0.12);
         spinPhase += TWO_PI * spinHz * invSr;
         var spinSin = Math.sin(spinPhase);
-        var spinAM = 0.56 + 0.44 * spinSin;
+        var spinAM = 0.65 + 0.35 * spinSin;
 
-        var fmDev = 1 + 0.034 * spinSin;
+        var fmDev = 1 + 0.022 * spinSin;
         ricoPhase1 += TWO_PI * fRico * fmDev * invSr;
         ricoPhase2 += TWO_PI * Math.min(sr * 0.43, fRico * 1.58 * fmDev) * invSr;
         ricoPhase3 += TWO_PI * Math.min(sr * 0.43, fRico * 2.41 * fmDev) * invSr;
 
         var ricoTone = (Math.sin(ricoPhase1)
-          + 0.40 * Math.sin(ricoPhase2 + 0.4 * spinSin)
-          + 0.18 * Math.sin(ricoPhase3)) * spinAM;
+          + 0.35 * Math.sin(ricoPhase2 + 0.4 * spinSin)
+          + 0.14 * Math.sin(ricoPhase3)) * spinAM;
 
-        var airNoise = ricoAirSvf.step(randSigned(rng), clamp(fRico * 1.15, 420, 7500), 3.2).bp;
-        var rAtk = Math.min(1, tr / 0.016);
-        var rDec = Math.exp(-tr / 0.40) * (1 - Math.exp(-tr / 0.008));
-        var rSig = (ricoTone * 0.72 + airNoise * 0.46) * rAtk * rDec;
+        var airNoise = ricoAirSvf.step(randSigned(rng), clamp(fRico * 1.12, 900, 7200), 2.1).bp;
+        var rAtk = Math.min(1, tr / 0.008);
+        var rDec = Math.exp(-tr / 0.105) * (1 - Math.exp(-tr / 0.005));
+        // Smooth window closure near 0.44s to prevent any truncation click
+        var rWin = tr > 0.36 ? Math.max(0, (0.428 - tr) / 0.068) : 1.0;
+        var rSig = (ricoTone * 0.16 + airNoise * 0.62) * rAtk * rDec * rWin;
 
-        var trajProgress = 1 - Math.exp(-tr / 0.25);
-        var rPan = (-0.18 + 1.06 * trajProgress) * dirSign;
+        var trajProgress = 1 - Math.exp(-tr / 0.11);
+        var rPan = (-0.16 + 0.96 * trajProgress) * dirSign;
         var rpg = panGains(rPan);
-        ricoL = ricoAirLpfL(ricoAdaaL(rSig * rpg[0], 1.35)) * 0.62;
-        ricoR = ricoAirLpfR(ricoAdaaR(rSig * rpg[1], 1.35)) * 0.62;
+        ricoL = ricoAirLpfL(ricoAdaaL(rSig * rpg[0], 1.15)) * 0.22;
+        ricoR = ricoAirLpfR(ricoAdaaR(rSig * rpg[1], 1.15)) * 0.22;
       }
 
       L[i] = crackL + subOut + modL + ricoL;

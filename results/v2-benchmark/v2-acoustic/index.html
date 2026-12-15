@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v2-acoustic — Acoustic Reasoning Procedural Audio Bench</title>
+<style>
+  :root {
+    --bg: #0b0e12;
+    --panel: #131820;
+    --border: #252f3d;
+    --text: #dce4ee;
+    --muted: #8896a8;
+    --accent: #e89b3c;
+    --cyan: #48b8d0;
+    --danger: #d9534f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "Yu Gothic UI", system-ui, sans-serif;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 12px;
+    margin-bottom: 20px;
+  }
+  h1 { margin: 0; font-size: 1.25rem; letter-spacing: 0.08em; color: var(--accent); }
+  .sub { font-size: 0.85rem; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 20px; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px;
+  }
+  .card h2 { margin: 0 0 10px; font-size: 0.95rem; letter-spacing: 0.06em; color: var(--cyan); text-transform: uppercase; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
+  button {
+    background: #1c2430;
+    color: var(--text);
+    border: 1px solid #324054;
+    border-radius: 4px;
+    padding: 8px 13px;
+    font-size: 0.88rem;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  button:hover { background: #263244; border-color: var(--accent); }
+  button.primary { border-color: var(--accent); color: #fff; }
+  button.danger { border-color: var(--danger); color: #ffb3b0; }
+  button.active { background: #25404b; border-color: var(--cyan); color: #fff; }
+  .part-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 8px;
+    border-bottom: 1px solid #1d2530;
+    font-size: 0.88rem;
+  }
+  .part-row:last-child { border-bottom: none; }
+  .part-controls { display: flex; gap: 6px; }
+  .part-controls button { padding: 4px 10px; font-size: 0.78rem; }
+  pre {
+    background: #090c10;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 12px;
+    font-size: 0.8rem;
+    color: #b7c4d4;
+    white-space: pre-wrap;
+    overflow-x: auto;
+    margin: 0;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>V2-ACOUSTIC // ACOUSTIC REASONING ENGINE</h1>
+      <div class="sub">Pure DSP Primitives + Web Audio Shared Bus (file:// ready)</div>
+    </div>
+    <button id="btnStopAll" class="danger">STOP ALL (全停止)</button>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2>1-2. 厚板(80mm) vs 薄板(2mm) A/B比較</h2>
+      <div class="row">
+        <button class="primary" data-se="armor_ricochet">厚手装甲の跳弾 (80mm)</button>
+        <button class="primary" data-se="thin_plate">薄い鉄板の衝撃 (2mm)</button>
+      </div>
+      <div class="row">
+        <button id="btnAB">交互 A/B 比較再生</button>
+        <button id="btnRapidArmor">装甲 連打 (x4)</button>
+        <button id="btnRapidThin">薄板 連打 (x4)</button>
+      </div>
+      <div class="sub">RMS 揃え済み（-24.9 vs -24.4 dBFS）。厚み・支持減衰・音響短絡の差を比較試聴。</div>
+    </div>
+
+    <div class="card">
+      <h2>3-4. ギターリフ &amp; 現代ミリタリーSF UI</h2>
+      <div class="row">
+        <button class="primary" data-se="guitar_riff">歪みエレキギターリフ (3.8s)</button>
+        <button class="primary" data-se="ui_lockon">FCS ロックオン UI</button>
+      </div>
+      <div class="row">
+        <button id="btnRapidUi">UI 連打テスト (x5)</button>
+        <button id="btnMaxLoad">最密同時発火テスト</button>
+      </div>
+      <div class="sub">UI はリバーブ非経由のドライバス出力。ギターは導波管＋ADAA3段真空管＋4x12キャビネット。</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:20px;">
+    <h2>5. 静謐な格納庫 BGM (60 BPM / 8小節循環 / パート別 ON・OFF ＆ Solo)</h2>
+    <div class="row">
+      <button id="btnBgmToggle" class="primary">BGM: OFF</button>
+      <button id="btnAllPartsOn">全パート ON</button>
+    </div>
+    <div id="partList"></div>
+  </div>
+
+  <div class="card">
+    <h2>Acoustic Reasoning Brief &amp; Verification Notes</h2>
+    <pre id="metaNotes">Initializing...</pre>
+  </div>
+</div>
+
+<script src="./engine.js"></script>
+<script>
+(function () {
+  'use strict';
+  var ctx = null;
+  var engine = null;
+  var bgmOn = false;
+  var soloPartId = null;
+
+  function ensureEngine() {
+    if (!ctx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      ctx = new AC();
+      engine = window.__AC_V2_BENCH__['v2-acoustic'].create(ctx, ctx.destination);
+      document.getElementById('metaNotes').textContent =
+        engine.meta.summary + '\n\n' + engine.meta.notes;
+      renderParts();
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+    return engine;
+  }
+
+  function renderParts() {
+    var list = document.getElementById('partList');
+    list.innerHTML = '';
+    var parts = engine ? engine.getBgmParts() : [];
+    parts.forEach(function (p) {
+      var row = document.createElement('div');
+      row.className = 'part-row';
+      row.innerHTML = '<span>' + p.label + ' <span class="sub">(' + p.id + ')</span></span>';
+      var ctrls = document.createElement('div');
+      ctrls.className = 'part-controls';
+
+      var btnToggle = document.createElement('button');
+      btnToggle.textContent = p.enabled ? 'ON' : 'OFF';
+      btnToggle.className = p.enabled ? 'active' : '';
+      btnToggle.onclick = function () {
+        ensureEngine();
+        soloPartId = null;
+        engine.setBgmPartEnabled(p.id, !p.enabled);
+        renderParts();
+      };
+
+      var btnSolo = document.createElement('button');
+      btnSolo.textContent = 'S';
+      btnSolo.className = soloPartId === p.id ? 'active' : '';
+      btnSolo.onclick = function () {
+        ensureEngine();
+        var all = engine.getBgmParts();
+        if (soloPartId === p.id) {
+          soloPartId = null;
+          all.forEach(function (q) { engine.setBgmPartEnabled(q.id, true); });
+        } else {
+          soloPartId = p.id;
+          all.forEach(function (q) { engine.setBgmPartEnabled(q.id, q.id === p.id); });
+        }
+        renderParts();
+      };
+
+      ctrls.appendChild(btnToggle);
+      ctrls.appendChild(btnSolo);
+      row.appendChild(ctrls);
+      list.appendChild(row);
+    });
+  }
+
+  document.querySelectorAll('[data-se]').forEach(function (btn) {
+    btn.onclick = function () {
+      ensureEngine().trigger(btn.getAttribute('data-se'));
+    };
+  });
+
+  document.getElementById('btnAB').onclick = function () {
+    var eng = ensureEngine();
+    eng.trigger('armor_ricochet');
+    setTimeout(function () { eng.trigger('thin_plate'); }, 1050);
+  };
+
+  document.getElementById('btnRapidArmor').onclick = function () {
+    var eng = ensureEngine();
+    for (var i = 0; i < 4; i++) {
+      (function (k) { setTimeout(function () { eng.trigger('armor_ricochet'); }, k * 150); })(i);
+    }
+  };
+
+  document.getElementById('btnRapidThin').onclick = function () {
+    var eng = ensureEngine();
+    for (var i = 0; i < 4; i++) {
+      (function (k) { setTimeout(function () { eng.trigger('thin_plate'); }, k * 140); })(i);
+    }
+  };
+
+  document.getElementById('btnRapidUi').onclick = function () {
+    var eng = ensureEngine();
+    for (var i = 0; i < 5; i++) {
+      (function (k) { setTimeout(function () { eng.trigger('ui_lockon'); }, k * 110); })(i);
+    }
+  };
+
+  document.getElementById('btnMaxLoad').onclick = function () {
+    var eng = ensureEngine();
+    eng.trigger('armor_ricochet');
+    eng.trigger('thin_plate');
+    eng.trigger('guitar_riff');
+    eng.trigger('ui_lockon');
+  };
+
+  document.getElementById('btnBgmToggle').onclick = function () {
+    var eng = ensureEngine();
+    bgmOn = !bgmOn;
+    eng.setBgm(bgmOn);
+    this.textContent = bgmOn ? 'BGM: ON' : 'BGM: OFF';
+    this.className = bgmOn ? 'active' : 'primary';
+  };
+
+  document.getElementById('btnAllPartsOn').onclick = function () {
+    var eng = ensureEngine();
+    soloPartId = null;
+    eng.getBgmParts().forEach(function (p) { eng.setBgmPartEnabled(p.id, true); });
+    renderParts();
+  };
+
+  document.getElementById('btnStopAll').onclick = function () {
+    if (!engine) return;
+    engine.stopAll();
+    bgmOn = false;
+    var b = document.getElementById('btnBgmToggle');
+    b.textContent = 'BGM: OFF';
+    b.className = 'primary';
+  };
+
+  // Pre-display metadata immediately without requiring AudioContext resume
+  try {
+    var oac = new OfflineAudioContext(2, 128, 48000);
+    var preview = window.__AC_V2_BENCH__['v2-acoustic'].create(oac, oac.destination);
+    document.getElementById('metaNotes').textContent =
+      preview.meta.summary + '\n\n' + preview.meta.notes;
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>

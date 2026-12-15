@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>v1-webaudio | Procedural Mech Audio Workbench</title>
+  <style>
+    :root {
+      --bg: #0c0f13;
+      --panel: #141920;
+      --border: #27313d;
+      --accent: #e09f3e;
+      --accent2: #5cc8ff;
+      --danger: #e05252;
+      --text: #dce3ec;
+      --muted: #8492a6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+      margin-bottom: 18px;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    h1 { font-size: 1.25rem; margin: 0; letter-spacing: 0.06em; color: var(--accent); }
+    .sub { font-size: 0.85rem; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px;
+    }
+    .card h2 {
+      font-size: 0.92rem;
+      margin: 0 0 10px 0;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent2);
+    }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+    button {
+      background: #1d2530;
+      color: var(--text);
+      border: 1px solid #354354;
+      border-radius: 4px;
+      padding: 7px 12px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    button:hover { background: #273242; border-color: var(--accent2); }
+    button.primary { border-color: var(--accent); color: #fff; background: #2d2415; }
+    button.primary:hover { background: #46351a; }
+    button.active { background: #193647; border-color: var(--accent2); color: #fff; }
+    button.danger { border-color: var(--danger); color: #ffcccc; background: #33181a; }
+    button.danger:hover { background: #4d2023; }
+    button.small { padding: 4px 8px; font-size: 0.76rem; }
+    .part-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px;
+      border: 1px solid #202833;
+      border-radius: 4px;
+      margin-bottom: 6px;
+      background: #10141a;
+      gap: 8px;
+    }
+    .part-label { font-size: 0.84rem; }
+    canvas {
+      width: 100%;
+      height: 110px;
+      background: #080a0d;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      display: block;
+    }
+    .meter-bar {
+      height: 8px;
+      background: #080a0d;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #35c47c 0%, #e09f3e 78%, #e05252 96%);
+      transition: width 0.04s linear;
+    }
+    pre {
+      background: #0b0e12;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 10px;
+      font-size: 0.78rem;
+      color: #b7c4d6;
+      white-space: pre-wrap;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>V1-WEBAUDIO // PROCEDURAL MECH AUDIO BENCHMARK</h1>
+        <div class="sub">Pure JavaScript + Native Web Audio API (Zero external samples / libs, file:// ready)</div>
+      </div>
+      <div class="row" style="margin:0;">
+        <button id="btnStopAll" class="danger">STOP ALL (全停止・残響消音)</button>
+      </div>
+    </header>
+
+    <div class="card" style="margin-bottom:14px;">
+      <h2>Realtime Monitor (Waveform + Spectrum)</h2>
+      <canvas id="viz" width="900" height="110"></canvas>
+      <div class="meter-bar"><div id="meterFill" class="meter-fill"></div></div>
+      <div class="sub" id="statusLine" style="margin-top:6px;">Status: Ready (click any button to initialize AudioContext)</div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>1–4. One-Shot SFX / Riff / UI</h2>
+        <div class="row">
+          <button class="primary" data-sfx="armor_ricochet">1. armor_ricochet (80mm厚手装甲)</button>
+          <button class="small" data-burst="armor_ricochet">連打×4</button>
+        </div>
+        <div class="row">
+          <button class="primary" data-sfx="thin_plate">2. thin_plate (2mm薄鉄板)</button>
+          <button class="small" data-burst="thin_plate">連打×4</button>
+        </div>
+        <div class="row">
+          <button class="primary" data-sfx="guitar_riff">3. guitar_riff (歪みギターリフ ~4s)</button>
+        </div>
+        <div class="row">
+          <button class="primary" data-sfx="ui_lockon">4. ui_lockon (FCSロックオンUI)</button>
+          <button class="small" data-burst="ui_lockon">連打×5</button>
+        </div>
+        <hr style="border:0;border-top:1px solid var(--border);margin:10px 0;" />
+        <div class="row">
+          <button id="btnCompare">A/B 材質比較 (80mm → 2mm)</button>
+          <button id="btnDenseTest">最密実戦テスト (BGM + 連打)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>5. bgm_hangar (16s Seamless Loop)</h2>
+        <div class="row">
+          <button id="btnBgmToggle" class="primary">BGM: OFF</button>
+          <button id="btnAllPartsOn" class="small">全パート ON</button>
+        </div>
+        <div id="partsContainer"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px;">
+      <h2>Engine Meta &amp; Design Notes</h2>
+      <pre id="metaBox"></pre>
+    </div>
+  </div>
+
+  <script src="./engine.js"></script>
+  <script>
+    (function () {
+      var audioCtx = null;
+      var engine = null;
+      var analyser = null;
+      var bgmOn = false;
+      var soloId = null;
+      var burstTimers = [];
+
+      var statusLine = document.getElementById('statusLine');
+      var btnBgmToggle = document.getElementById('btnBgmToggle');
+      var partsContainer = document.getElementById('partsContainer');
+      var metaBox = document.getElementById('metaBox');
+      var canvas = document.getElementById('viz');
+      var ctx2d = canvas.getContext('2d');
+      var meterFill = document.getElementById('meterFill');
+
+      function ensureEngine() {
+        if (!audioCtx) {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AC();
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 2048;
+          analyser.connect(audioCtx.destination);
+          var t0 = performance.now();
+          engine = window.__AC_V2_BENCH__['v1-webaudio'].create(audioCtx, analyser);
+          var dt = (performance.now() - t0).toFixed(1);
+          statusLine.textContent = 'Engine initialized at ' + audioCtx.sampleRate + ' Hz in ' + dt + ' ms.';
+          metaBox.textContent = engine.meta.summary + '\n\n' + engine.meta.notes;
+          renderParts();
+          startViz();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        return engine;
+      }
+
+      function renderParts() {
+        if (!engine) return;
+        var parts = engine.getBgmParts();
+        partsContainer.innerHTML = '';
+        parts.forEach(function (p) {
+          var row = document.createElement('div');
+          row.className = 'part-row';
+
+          var label = document.createElement('span');
+          label.className = 'part-label';
+          label.textContent = p.label;
+
+          var btns = document.createElement('div');
+          btns.style.display = 'flex';
+          btns.style.gap = '6px';
+
+          var bToggle = document.createElement('button');
+          bToggle.className = 'small' + (p.enabled ? ' active' : '');
+          bToggle.textContent = p.enabled ? 'ON' : 'OFF';
+          bToggle.onclick = function () {
+            soloId = null;
+            engine.setBgmPartEnabled(p.id, !p.enabled);
+            renderParts();
+          };
+
+          var bSolo = document.createElement('button');
+          bSolo.className = 'small' + (soloId === p.id ? ' primary' : '');
+          bSolo.textContent = 'S';
+          bSolo.onclick = function () {
+            if (soloId === p.id) {
+              soloId = null;
+              engine.getBgmParts().forEach(function (x) { engine.setBgmPartEnabled(x.id, true); });
+            } else {
+              soloId = p.id;
+              engine.getBgmParts().forEach(function (x) { engine.setBgmPartEnabled(x.id, x.id === p.id); });
+            }
+            renderParts();
+          };
+
+          btns.appendChild(bToggle);
+          btns.appendChild(bSolo);
+          row.appendChild(label);
+          row.appendChild(btns);
+          partsContainer.appendChild(row);
+        });
+      }
+
+      function clearTimers() {
+        burstTimers.forEach(clearTimeout);
+        burstTimers.length = 0;
+      }
+
+      document.querySelectorAll('[data-sfx]').forEach(function (btn) {
+        btn.onclick = function () {
+          var eng = ensureEngine();
+          var id = btn.getAttribute('data-sfx');
+          eng.trigger(id);
+          statusLine.textContent = 'Triggered: ' + id;
+        };
+      });
+
+      document.querySelectorAll('[data-burst]').forEach(function (btn) {
+        btn.onclick = function () {
+          var eng = ensureEngine();
+          var id = btn.getAttribute('data-burst');
+          var count = (id === 'ui_lockon') ? 5 : 4;
+          var gap = (id === 'ui_lockon') ? 130 : 210;
+          for (var i = 0; i < count; i++) {
+            (function (idx) {
+              burstTimers.push(setTimeout(function () { eng.trigger(id); }, idx * gap));
+            })(i);
+          }
+          statusLine.textContent = 'Burst test (' + count + 'x): ' + id;
+        };
+      });
+
+      document.getElementById('btnCompare').onclick = function () {
+        var eng = ensureEngine();
+        clearTimers();
+        eng.trigger('armor_ricochet');
+        burstTimers.push(setTimeout(function () { eng.trigger('thin_plate'); }, 1550));
+        statusLine.textContent = 'A/B Compare: armor_ricochet (80mm) -> thin_plate (2mm)';
+      };
+
+      document.getElementById('btnDenseTest').onclick = function () {
+        var eng = ensureEngine();
+        clearTimers();
+        if (!bgmOn) {
+          eng.setBgm(true);
+          bgmOn = true;
+          btnBgmToggle.textContent = 'BGM: ON';
+          btnBgmToggle.classList.add('active');
+        }
+        burstTimers.push(setTimeout(function () { eng.trigger('ui_lockon'); }, 300));
+        burstTimers.push(setTimeout(function () { eng.trigger('armor_ricochet'); }, 650));
+        burstTimers.push(setTimeout(function () { eng.trigger('thin_plate'); }, 950));
+        burstTimers.push(setTimeout(function () { eng.trigger('ui_lockon'); }, 1250));
+        burstTimers.push(setTimeout(function () { eng.trigger('armor_ricochet'); }, 1500));
+        statusLine.textContent = 'Dense combat stress test running (BGM + Lockon + Ricochet + ThinPlate)';
+      };
+
+      btnBgmToggle.onclick = function () {
+        var eng = ensureEngine();
+        bgmOn = !bgmOn;
+        eng.setBgm(bgmOn);
+        btnBgmToggle.textContent = bgmOn ? 'BGM: ON' : 'BGM: OFF';
+        btnBgmToggle.classList.toggle('active', bgmOn);
+        statusLine.textContent = 'BGM: ' + (bgmOn ? 'Playing (16s seamless loop)' : 'Stopped');
+      };
+
+      document.getElementById('btnAllPartsOn').onclick = function () {
+        var eng = ensureEngine();
+        soloId = null;
+        eng.getBgmParts().forEach(function (x) { eng.setBgmPartEnabled(x.id, true); });
+        renderParts();
+      };
+
+      document.getElementById('btnStopAll').onclick = function () {
+        clearTimers();
+        if (engine) {
+          engine.stopAll();
+          bgmOn = false;
+          btnBgmToggle.textContent = 'BGM: OFF';
+          btnBgmToggle.classList.remove('active');
+          statusLine.textContent = 'stopAll() executed — all voices, BGM & reverb tails silenced.';
+        }
+      };
+
+      function startViz() {
+        var timeData = new Float32Array(analyser.fftSize);
+        var freqData = new Uint8Array(analyser.frequencyBinCount);
+        function loop() {
+          requestAnimationFrame(loop);
+          analyser.getFloatTimeDomainData(timeData);
+          analyser.getByteFrequencyData(freqData);
+
+          var peak = 0;
+          for (var i = 0; i < timeData.length; i++) {
+            var a = Math.abs(timeData[i]);
+            if (a > peak) peak = a;
+          }
+          meterFill.style.width = Math.min(100, peak * 100).toFixed(1) + '%';
+
+          ctx2d.fillStyle = '#080a0d';
+          ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+
+          // Spectrum bars
+          ctx2d.fillStyle = 'rgba(92, 200, 255, 0.25)';
+          var barCount = 96;
+          var step = Math.floor(freqData.length / barCount);
+          var barW = canvas.width / barCount;
+          for (var b = 0; b < barCount; b++) {
+            var v = freqData[b * step] / 255;
+            var h = v * canvas.height;
+            ctx2d.fillRect(b * barW, canvas.height - h, barW - 1, h);
+          }
+
+          // Waveform overlay
+          ctx2d.strokeStyle = '#e09f3e';
+          ctx2d.lineWidth = 1.4;
+          ctx2d.beginPath();
+          for (var x = 0; x < canvas.width; x++) {
+            var idx = Math.floor((x / canvas.width) * timeData.length);
+            var y = (0.5 - timeData[idx] * 0.45) * canvas.height;
+            if (x === 0) ctx2d.moveTo(x, y);
+            else ctx2d.lineTo(x, y);
+          }
+          ctx2d.stroke();
+        }
+        loop();
+      }
+    })();
+  </script>
+</body>
+</html>
